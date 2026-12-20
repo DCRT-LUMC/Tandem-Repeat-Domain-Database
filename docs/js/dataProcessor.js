@@ -3,6 +3,7 @@ export class DataProcessor {
         this.originalRepeatRegions = [];
         this.processedRepeatRegions = [];
         this.processedExonData = null;
+        this.assessmentMap = new Map();
     }
 
     async fetchProteinData(uniprotId, dataUrl) {
@@ -16,11 +17,31 @@ export class DataProcessor {
                 throw new Error(`No data found for protein ${uniprotId}`);
             }
             
+            await this.loadAssessmentMap();
             this.originalRepeatRegions = proteinRepeats;
             return this.processProteinData(proteinRepeats);
         } catch (error) {
             console.error('Error loading data:', error);
             throw error;
+        }
+    }
+
+    async loadAssessmentMap() {
+        try {
+            const response = await fetch('repeat_type_assessment.csv');
+            if (!response.ok) {
+                throw new Error(`Failed to fetch assessment: ${response.status}`);
+            }
+            const text = await response.text();
+            text.split(/\r?\n/).slice(1).forEach(line => {
+                const i = line.lastIndexOf(',');
+                if (i < 0) return;
+                const type = line.slice(0, i).replace(/^"|"$/g, '').trim();
+                const label = line.slice(i + 1).trim();
+                if (type && label) this.assessmentMap.set(type, label);
+            });
+        } catch (error) {
+            console.warn('Repeat type assessment not loaded:', error);
         }
     }
 
@@ -60,6 +81,13 @@ export class DataProcessor {
                 strand: repeats[0].strand || 'Unknown',
                 aliases: repeats[0].aliases || []
             };
+            proteinInfo.repeatTypeDetails = Object.entries(repeatTypeCounts)
+                .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+                .map(([type, count]) => ({
+                    type,
+                    count,
+                    assessment: this.assessmentMap.size ? (this.assessmentMap.get(type) || 'Unclear') : ''
+                }));
             // Extract genomic range
             if (repeats.length > 0) {
                 const chromStarts = repeats.map(r => r.chromStart).filter(s => s !== undefined);
