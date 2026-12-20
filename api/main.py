@@ -30,10 +30,28 @@ with open(CSV_PATH, encoding="utf-8") as f:
         if gene:
             gene_eligibility[gene] = eligibility if eligibility else "N/A"
 
+# Repeat type assessment (one line per repeat type: repeat_type, assessment)
+ASSESSMENT_PATH = BASE_DIR / "docs" / "repeat_type_assessment.csv"
+repeat_type_assessment = {}
+if ASSESSMENT_PATH.exists():
+    with open(ASSESSMENT_PATH, encoding="utf-8") as f:
+        reader = csv.reader(f)
+        next(reader, None)
+        for row in reader:
+            if len(row) >= 2 and row[0].strip() and row[1].strip():
+                repeat_type_assessment[row[0].strip()] = row[1].strip()
+
 
 # -----------------------------
 # Helpers
 # -----------------------------
+def assessment_for(repeat_type):
+    """Repeat type assessment label for one repeat type (None if the file is missing)."""
+    if not repeat_type_assessment:
+        return None
+    return repeat_type_assessment.get(repeat_type or "Unknown", "Unclear")
+
+
 def safe_lower(value):
     if value is None:
         return ""
@@ -205,6 +223,7 @@ def flatten_repeat_exon_matches():
                     "gene": gene,
                     "uniprot_id": uniprot_id,
                     "repeat_type": item.get("repeatType"),
+                    "repeat_type_assessment": assessment_for(item.get("repeatType")),
                     "status": item.get("status"),
                     "chrom": item.get("chrom"),
                     "chrom_start": item.get("chromStart"),
@@ -321,6 +340,18 @@ def build_protein_summaries():
             protein["has_candidate_exon"] = True
 
     for protein in proteins.values():
+        type_counts = {}
+        for repeat in protein["source_repeats"]:
+            repeat_type = repeat.get("repeatType") or "Unknown"
+            type_counts[repeat_type] = type_counts.get(repeat_type, 0) + 1
+        protein["repeat_types"] = [
+            {
+                "repeat_type": repeat_type,
+                "count": count,
+                "repeat_type_assessment": assessment_for(repeat_type),
+            }
+            for repeat_type, count in sorted(type_counts.items(), key=lambda x: (-x[1], x[0]))
+        ]
         del protein["_seen_repeats"]
         protein["transcript_ids"] = sorted(x for x in protein["transcript_ids"] if x is not None)
         protein["exon_ids"] = sorted(x for x in protein["exon_ids"] if x is not None)
@@ -368,6 +399,8 @@ def get_repeats(
     transcript_id: str | None = None,
     exon_id: str | None = None,
     exon_number: str | None = None,
+    repeat_type: str | None = None,
+    repeat_type_assessment: str | None = None,
     chrom: str | None = None,
     start: int | None = None,
     end: int | None = None,
@@ -397,6 +430,12 @@ def get_repeats(
             continue
 
         if exon_number is not None and str(row["exon_number"]) != str(exon_number):
+            continue
+
+        if repeat_type and safe_lower(row["repeat_type"]) != safe_lower(repeat_type):
+            continue
+
+        if repeat_type_assessment and safe_lower(row["repeat_type_assessment"]) != safe_lower(repeat_type_assessment):
             continue
 
         if chrom and safe_lower(row["chrom"]) != safe_lower(chrom):
@@ -444,6 +483,7 @@ def get_proteins(
     gene: str | None = None,
     uniprot_id: str | None = None,
     repeat_type: str | None = None,
+    repeat_type_assessment: str | None = None,
     status: str | None = None,
     eligibility: str | None = None,
     candidate: bool = False,
@@ -460,7 +500,15 @@ def get_proteins(
         if uniprot_id and safe_lower(protein["uniprot_id"]) != safe_lower(uniprot_id):
             continue
 
-        if repeat_type and safe_lower(protein["repeat_type"]) != safe_lower(repeat_type):
+        if repeat_type and not any(
+            safe_lower(t["repeat_type"]) == safe_lower(repeat_type) for t in protein["repeat_types"]
+        ):
+            continue
+
+        if repeat_type_assessment and not any(
+            safe_lower(t["repeat_type_assessment"]) == safe_lower(repeat_type_assessment)
+            for t in protein["repeat_types"]
+        ):
             continue
 
         if status and safe_lower(protein["status"]) != safe_lower(status):
