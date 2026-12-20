@@ -12,7 +12,7 @@ app = FastAPI(title="TReXomeDB API")
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 DATA_PATH = BASE_DIR / "docs" / "all_annotated_repeats.json"
-CSV_PATH = BASE_DIR / "docs" / "DCRT_Gene_list_August_2024.csv"
+CSV_PATH = BASE_DIR / "docs" / "DCRT_Gene_list_July_2025.csv"
 
 with open(DATA_PATH, encoding="utf-8") as f:
     repeats_data = json.load(f)
