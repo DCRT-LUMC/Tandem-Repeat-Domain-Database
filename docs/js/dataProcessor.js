@@ -117,6 +117,8 @@ export class DataProcessor {
                 ensembl_exon_info: repeat.ensembl_exon_info,
                 chromStart: repeat.chromStart,
                 chromEnd: repeat.chromEnd,
+                blockSizes: repeat.blockSizes,
+                chromStarts: repeat.chromStarts,
                 repeatType: repeatType,
                 blockCount: repeat.blockCount,
                 label: label
@@ -140,6 +142,8 @@ export class DataProcessor {
                     ensembl_exon_info: repeat.ensembl_exon_info,
                     chromStart: repeat.chromStart,
                     chromEnd: repeat.chromEnd,
+                    blockSizes: repeat.blockSizes,
+                    chromStarts: repeat.chromStarts,
                     repeatType: repeatType,
                     blockCount: repeat.blockCount,
                     label: label
@@ -268,14 +272,42 @@ export class DataProcessor {
             }
         }
         
-        // Recalculate overlap %: all repeats in the exon together, divided by the full exon length (end - start + 1)
-        exonMap.forEach(ex => {
-            const exonLength = (ex.exon_genomic_end - ex.exon_genomic_start) + 1;
-            if (exonLength > 0) {
-                ex.overlap_percentage = Math.min(100, Math.round((ex.overlap_bp / exonLength) * 10000) / 100);
-            }
-        });
-        
+                // Recalculate overlap %: union of all repeat blocks inside each exon, divided by exon length (end - start + 1)
+                const toNumList = v => Array.isArray(v) ? v.map(Number) : String(v).split(',').filter(s => s !== '').map(Number);
+                const intervalsByExon = new Map();
+                for (const repeat of repeatRegions) {
+                    const tr = repeat.ensembl_exon_info && repeat.ensembl_exon_info.transcripts
+                        ? repeat.ensembl_exon_info.transcripts.find(t => t.transcript_id === transcriptId) : null;
+                    if (!tr || !tr.containing_exons) continue;
+                    const sizes = toNumList(repeat.blockSizes);
+                    const starts = toNumList(repeat.chromStarts);
+                    for (const exon of tr.containing_exons) {
+                        if (!intervalsByExon.has(exon.exon_id)) intervalsByExon.set(exon.exon_id, []);
+                        for (let i = 0; i < sizes.length; i++) {
+                            const s = Math.max(repeat.chromStart + starts[i] + 1, exon.exon_start);
+                            const e = Math.min(repeat.chromStart + starts[i] + sizes[i], exon.exon_end);
+                            if (e >= s) intervalsByExon.get(exon.exon_id).push([s, e]);
+                        }
+                    }
+                }
+                exonMap.forEach(ex => {
+                    const iv = (intervalsByExon.get(ex.exon_id) || []).sort((a, b) => a[0] - b[0]);
+                    let covered = 0, curS = null, curE = null;
+                    for (const [s, e] of iv) {
+                        if (curE === null || s > curE + 1) {
+                            if (curE !== null) covered += curE - curS + 1;
+                            curS = s; curE = e;
+                        } else if (e > curE) {
+                            curE = e;
+                        }
+                    }
+                    if (curE !== null) covered += curE - curS + 1;
+                    const exonLength = ex.exon_genomic_end - ex.exon_genomic_start + 1;
+                    if (exonLength > 0) {
+                        ex.overlap_percentage = Math.min(100, Math.round((covered / exonLength) * 10000) / 100);
+                    }
+                });
+                
         exonData.exons = Array.from(exonMap.values()).sort((a, b) => a.exon_number - b.exon_number);
         
         return exonData.exons.length > 0 ? exonData : null;
