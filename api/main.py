@@ -71,6 +71,7 @@ def flatten_repeat_exon_matches():
                 "block_count": item.get("blockCount"),
                 "eligibility": gene_eligibility.get(gene, "N/A"),
                 "transcript_id": transcript_id,
+                "is_canonical_transcript": transcript.get("is_canonical"),
                 "exon_id": exon.get("exon_id"),
                 "exon_number": exon.get("exon_number"),
                 "frame_status": exon.get("frame_status"),
@@ -129,6 +130,39 @@ ALL_REPEAT_EXON_MATCHES = flatten_repeat_exon_matches()
 SINGLE_REPEAT_EXON_KEYS = build_single_repeat_exon_keys()
 
 
+def build_exon_stats():
+    """
+    For every (transcript_id, exon_id): how many distinct repeats overlap the exon,
+    and whether any of them is spanning (blockCount > 1) or non-spanning (blockCount == 1).
+    These are the same definitions as the exon table on the website.
+    """
+    stats = {}
+    for item in repeats_data:
+        repeat_key = (item.get("uniProtId"), item.get("protein_start"), item.get("protein_end"))
+        for transcript in item.get("ensembl_exon_info", {}).get("transcripts", []):
+            transcript_id = transcript.get("transcript_id")
+            for exon in transcript.get("containing_exons", []):
+                entry = stats.setdefault(
+                    (transcript_id, exon.get("exon_id")),
+                    {"repeats": set(), "has_spanning": False, "has_non_spanning": False},
+                )
+                entry["repeats"].add(repeat_key)
+                if item.get("blockCount") == 1:
+                    entry["has_non_spanning"] = True
+                elif item.get("blockCount") is not None and item.get("blockCount") > 1:
+                    entry["has_spanning"] = True
+    return stats
+
+
+EXON_STATS = build_exon_stats()
+
+for _row in ALL_REPEAT_EXON_MATCHES:
+    _stats = EXON_STATS.get((_row["transcript_id"], _row["exon_id"]), {})
+    _row["exon_repeat_count"] = len(_stats.get("repeats", ()))
+    _row["exon_has_spanning_repeat"] = _stats.get("has_spanning", False)
+    _row["exon_has_non_spanning_repeat"] = _stats.get("has_non_spanning", False)
+
+
 # -----------------------------
 # Endpoints
 # -----------------------------
@@ -155,6 +189,12 @@ def get_repeats(
     chrom: str | None = None,
     start: int | None = None,
     end: int | None = None,
+    canonical_only: bool = False,
+    in_frame: bool = False,
+    fully_coding: bool = False,
+    non_spanning: bool = False,
+    single_repeat: bool = False,
+    candidate: bool = False,
     single_repeat_exon: bool = False,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
@@ -190,6 +230,25 @@ def get_repeats(
         if end is not None and row_start is not None and row_start > end:
             continue
 
+                # Exon criteria, the same as the tick boxes on the website.
+        # candidate=true switches on all of them (the website default).
+        if (candidate or canonical_only) and not row.get("is_canonical_transcript"):
+            continue
+
+        if (candidate or in_frame) and row["frame_status"] != "in_frame":
+            continue
+
+        if (candidate or fully_coding) and row["coding_status"] != "fully_coding":
+            continue
+
+        if (candidate or non_spanning) and not (
+            row["exon_has_non_spanning_repeat"] and not row["exon_has_spanning_repeat"]
+        ):
+            continue
+
+        if (candidate or single_repeat) and row["exon_repeat_count"] != 1:
+            continue
+        
         if single_repeat_exon:
             key = (row["transcript_id"], row["exon_id"])
             if key not in SINGLE_REPEAT_EXON_KEYS:
