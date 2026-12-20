@@ -1,10 +1,14 @@
 from fastapi import FastAPI, Query
-import json
 import csv
+import json
 import math
 from pathlib import Path
 
-app = FastAPI(title="TReXomeDB API")
+app = FastAPI(
+    title="TReXomeDB API",
+    description="Public, read-only access to UniProt-annotated protein tandem repeat domains "
+                "mapped to Ensembl exons.",
+)
 
 # -----------------------------
 # Load source files
@@ -36,198 +40,309 @@ def safe_lower(value):
     return str(value).strip().lower()
 
 
-def parse_bool(value):
+def to_int_list(value):
+    """blockSizes and chromStarts are lists for some records and a plain string for others."""
     if value is None:
-        return False
-    return str(value).strip().lower() in {"true", "1", "yes"}
-
-
-def flatten_repeat_exon_matches():
-    """
-    Create one row per repeat–exon match.
-    """
-    results = []
-
-    for item in repeats_data:
-        gene = item.get("geneName", "Unknown")
-        exon_info = item.get("ensembl_exon_info", {})
-        transcripts = exon_info.get("transcripts", [])
-
-        for transcript in transcripts:
-            transcript_id = transcript.get("transcript_id")
-            containing_exons = transcript.get("containing_exons", [])
-
-            for exon in containing_exons:
-                results.append({
-                "gene": gene,
-                "uniprot_id": item.get("uniProtId"),
-                "repeat_type": item.get("repeatType"),
-                "status": item.get("status"),
-                "chrom": item.get("chrom"),
-                "chrom_start": item.get("chromStart"),
-                "chrom_end": item.get("chromEnd"),
-                "protein_start": item.get("protein_start"),
-                "protein_end": item.get("protein_end"),
-                "block_count": item.get("blockCount"),
-                "eligibility": gene_eligibility.get(gene, "N/A"),
-                "transcript_id": transcript_id,
-                "is_canonical_transcript": transcript.get("is_canonical"),
-                "exon_id": exon.get("exon_id"),
-                "exon_number": exon.get("exon_number"),
-                "frame_status": exon.get("frame_status"),
-                "coding_status": exon.get("coding_status"),
-                "exon_start": exon.get("exon_start"),
-                "exon_end": exon.get("exon_end"),
-                "source": item
-            })
-
-    return results
-
-
-def build_single_repeat_exon_keys():
-    """
-    Returns a set of (transcript_id, exon_id) pairs for exons that are:
-    - in-frame
-    - fully coding
-    - contain exactly one repeat
-    """
-    exon_counts = {}
-
-    for item in repeats_data:
-        exon_info = item.get("ensembl_exon_info", {})
-        transcripts = exon_info.get("transcripts", [])
-
-        for transcript in transcripts:
-            transcript_id = transcript.get("transcript_id")
-            containing_exons = transcript.get("containing_exons", [])
-
-            for exon in containing_exons:
-                exon_id = exon.get("exon_id")
-                key = (transcript_id, exon_id)
-
-                if key not in exon_counts:
-                    exon_counts[key] = {
-                        "count": 0,
-                        "frame_status": exon.get("frame_status"),
-                        "coding_status": exon.get("coding_status"),
-                    }
-
-                exon_counts[key]["count"] += 1
-
-    valid_keys = set()
-    for key, info in exon_counts.items():
-        if (
-            info["count"] == 1
-            and info["frame_status"] == "in_frame"
-            and info["coding_status"] == "fully_coding"
-        ):
-            valid_keys.add(key)
-
-    return valid_keys
-
-
-ALL_REPEAT_EXON_MATCHES = flatten_repeat_exon_matches()
-SINGLE_REPEAT_EXON_KEYS = build_single_repeat_exon_keys()
-
-
-def build_exon_stats():
-    """
-    For every (transcript_id, exon_id): how many distinct repeats overlap the exon,
-    and whether any of them is spanning (blockCount > 1) or non-spanning (blockCount == 1).
-    These are the same definitions as the exon table on the website.
-    """
-    stats = {}
-    for item in repeats_data:
-        repeat_key = (item.get("protein_start"), item.get("protein_end"))
-        for transcript in item.get("ensembl_exon_info", {}).get("transcripts", []):
-            transcript_id = transcript.get("transcript_id")
-            for exon in transcript.get("containing_exons", []):
-                entry = stats.setdefault(
-                    (item.get("uniProtId"), transcript_id, exon.get("exon_id")),
-                    {"repeats": set(), "has_spanning": False, "has_non_spanning": False},
-                )
-                entry["repeats"].add(repeat_key)
-                if item.get("blockCount") == 1:
-                    entry["has_non_spanning"] = True
-                elif item.get("blockCount") is not None and item.get("blockCount") > 1:
-                    entry["has_spanning"] = True
-    return stats
-
-
-EXON_STATS = build_exon_stats()
-
-for _row in ALL_REPEAT_EXON_MATCHES:
-    _stats = EXON_STATS.get((_row["uniprot_id"], _row["transcript_id"], _row["exon_id"]), {})
-    _row["exon_repeat_count"] = len(_stats.get("repeats", ()))
-    _row["exon_has_spanning_repeat"] = _stats.get("has_spanning", False)
-    _row["exon_has_non_spanning_repeat"] = _stats.get("has_non_spanning", False)
-
-
-def _to_int_list(value):
+        return []
     if isinstance(value, list):
         return [int(v) for v in value]
     return [int(v) for v in str(value).split(",") if v.strip() != ""]
 
 
-def build_exon_overlap():
+def repeat_blocks(item):
     """
-    Overlap of each exon with all repeats of the same protein (union of the repeat blocks),
-    in 1-based inclusive coordinates. Percentage = overlap / (exon_end - exon_start + 1) * 100.
-    Same calculation as the exon table on the website.
+    Genomic blocks of a repeat as 1-based inclusive (start, end) pairs.
+    In UCSC data the last block must end at chromEnd; if the stored offset of the
+    last block is inconsistent with that, the offset is corrected.
     """
-    intervals = {}
-    exon_lengths = {}
+    chrom_start = item.get("chromStart")
+    chrom_end = item.get("chromEnd")
+    sizes = to_int_list(item.get("blockSizes"))
+    starts = to_int_list(item.get("chromStarts"))
+    if chrom_start is None or not sizes or len(sizes) != len(starts):
+        return []
+    if chrom_end is not None and chrom_start + starts[-1] + sizes[-1] != chrom_end:
+        starts[-1] = chrom_end - chrom_start - sizes[-1]
+    return [(chrom_start + offset + 1, chrom_start + offset + size) for offset, size in zip(starts, sizes)]
+
+
+def merged_length(intervals):
+    """Total length covered by a set of inclusive intervals, counting overlaps once."""
+    covered = 0
+    current_start = current_end = None
+    for start, end in sorted(intervals):
+        if current_end is None or start > current_end + 1:
+            if current_end is not None:
+                covered += current_end - current_start + 1
+            current_start, current_end = start, end
+        elif end > current_end:
+            current_end = end
+    if current_end is not None:
+        covered += current_end - current_start + 1
+    return covered
+
+
+def overlap_percentage(covered, exon_length):
+    """Percentage of the exon (end - start + 1) that is covered; None if there is no overlap."""
+    if covered <= 0 or exon_length <= 0:
+        return None
+    return math.floor(min(100.0, covered / exon_length * 100) * 100 + 0.5) / 100
+
+
+# -----------------------------
+# Pre-compute exon level information (once, at start-up)
+# -----------------------------
+def primary_transcripts():
+    """
+    The transcript shown for each protein on the website: the first canonical transcript
+    (repeats taken in protein order); if there is none, the first transcript.
+    """
+    by_protein = {}
     for item in repeats_data:
-        sizes = _to_int_list(item.get("blockSizes", []))
-        starts = _to_int_list(item.get("chromStarts", []))
-        chrom_start = item.get("chromStart")
-        chrom_end = item.get("chromEnd")
-        if not sizes or not starts or chrom_start is None:
-            continue
-        # In UCSC data the last block must end at chromEnd; correct inconsistent offsets
-        if chrom_end is not None and chrom_start + starts[-1] + sizes[-1] != chrom_end:
-            starts[-1] = chrom_end - chrom_start - sizes[-1]
+        by_protein.setdefault(item.get("uniProtId"), []).append(item)
+
+    result = {}
+    for uniprot_id, items in by_protein.items():
+        items = sorted(items, key=lambda r: r.get("protein_start") or 0)
+        chosen = None
+        for item in items:
+            for transcript in item.get("ensembl_exon_info", {}).get("transcripts", []):
+                if transcript.get("is_canonical"):
+                    chosen = transcript.get("transcript_id")
+                    break
+            if chosen:
+                break
+        if not chosen:
+            for item in items:
+                transcripts = item.get("ensembl_exon_info", {}).get("transcripts", [])
+                if transcripts:
+                    chosen = transcripts[0].get("transcript_id")
+                    break
+        result[uniprot_id] = chosen
+    return result
+
+
+PRIMARY_TRANSCRIPT = primary_transcripts()
+
+
+def build_exon_stats():
+    """
+    For every (UniProt entry, transcript, exon): the repeats that overlap the exon, whether any of
+    them is spanning (blockCount > 1) or non-spanning (blockCount == 1), and the part of the exon
+    covered by all of them together. The overlap stored for each repeat/exon pair in the nested
+    records is recalculated at the same time (1-based inclusive coordinates, exon length = end - start + 1).
+    """
+    stats = {}
+    for item in repeats_data:
+        uniprot_id = item.get("uniProtId")
+        repeat_key = (item.get("protein_start"), item.get("protein_end"))
+        blocks = repeat_blocks(item)
+        block_count = item.get("blockCount")
+
         for transcript in item.get("ensembl_exon_info", {}).get("transcripts", []):
             transcript_id = transcript.get("transcript_id")
             for exon in transcript.get("containing_exons", []):
                 exon_start = exon.get("exon_start")
                 exon_end = exon.get("exon_end")
-                key = (item.get("uniProtId"), transcript_id, exon.get("exon_id"))
-                exon_lengths[key] = exon_end - exon_start + 1
-                blocks = intervals.setdefault(key, [])
-                for offset, size in zip(starts, sizes):
-                    overlap_start = max(chrom_start + offset + 1, exon_start)
-                    overlap_end = min(chrom_start + offset + size, exon_end)
-                    if overlap_end >= overlap_start:
-                        blocks.append((overlap_start, overlap_end))
+                exon_length = exon_end - exon_start + 1
 
-    result = {}
-    for key, blocks in intervals.items():
-        covered = 0
-        current_start = current_end = None
-        for block_start, block_end in sorted(blocks):
-            if current_end is None or block_start > current_end + 1:
-                if current_end is not None:
-                    covered += current_end - current_start + 1
-                current_start, current_end = block_start, block_end
-            elif block_end > current_end:
-                current_end = block_end
-        if current_end is not None:
-            covered += current_end - current_start + 1
-        length = exon_lengths[key]
-        percentage = None
-        if covered > 0 and length > 0:
-            percentage = math.floor(min(100.0, covered / length * 100) * 100 + 0.5) / 100
-        result[key] = (covered, percentage)
-    return result
+                pieces = []
+                for block_start, block_end in blocks:
+                    piece_start = max(block_start, exon_start)
+                    piece_end = min(block_end, exon_end)
+                    if piece_end >= piece_start:
+                        pieces.append((piece_start, piece_end))
+
+                own_overlap = merged_length(pieces)
+                exon["overlap_bp"] = own_overlap if own_overlap > 0 else None
+                exon["overlap_percentage"] = overlap_percentage(own_overlap, exon_length)
+
+                entry = stats.setdefault(
+                    (uniprot_id, transcript_id, exon.get("exon_id")),
+                    {
+                        "repeats": set(),
+                        "has_spanning": False,
+                        "has_non_spanning": False,
+                        "pieces": [],
+                        "length": exon_length,
+                    },
+                )
+                entry["repeats"].add(repeat_key)
+                entry["pieces"].extend(pieces)
+                if block_count == 1:
+                    entry["has_non_spanning"] = True
+                elif block_count is not None and block_count > 1:
+                    entry["has_spanning"] = True
+
+    for entry in stats.values():
+        covered = merged_length(entry["pieces"])
+        entry["overlap_bp"] = covered if covered > 0 else None
+        entry["overlap_percentage"] = overlap_percentage(covered, entry["length"])
+        entry["repeat_count"] = len(entry["repeats"])
+        del entry["pieces"], entry["repeats"]
+    return stats
 
 
-EXON_OVERLAP = build_exon_overlap()
+EXON_STATS = build_exon_stats()
+
+
+def flatten_repeat_exon_matches():
+    """
+    Create one row per repeat-exon match.
+    """
+    results = []
+
+    for item in repeats_data:
+        gene = item.get("geneName", "Unknown")
+        uniprot_id = item.get("uniProtId")
+
+        for transcript in item.get("ensembl_exon_info", {}).get("transcripts", []):
+            transcript_id = transcript.get("transcript_id")
+
+            for exon in transcript.get("containing_exons", []):
+                stats = EXON_STATS[(uniprot_id, transcript_id, exon.get("exon_id"))]
+                results.append({
+                    "gene": gene,
+                    "uniprot_id": uniprot_id,
+                    "repeat_type": item.get("repeatType"),
+                    "status": item.get("status"),
+                    "chrom": item.get("chrom"),
+                    "chrom_start": item.get("chromStart"),
+                    "chrom_end": item.get("chromEnd"),
+                    "protein_start": item.get("protein_start"),
+                    "protein_end": item.get("protein_end"),
+                    "block_count": item.get("blockCount"),
+                    "eligibility": gene_eligibility.get(gene, "N/A"),
+                    "transcript_id": transcript_id,
+                    "is_canonical_transcript": transcript.get("is_canonical"),
+                    "is_primary_transcript": transcript_id == PRIMARY_TRANSCRIPT.get(uniprot_id),
+                    "exon_id": exon.get("exon_id"),
+                    "exon_number": exon.get("exon_number"),
+                    "frame_status": exon.get("frame_status"),
+                    "coding_status": exon.get("coding_status"),
+                    "exon_start": exon.get("exon_start"),
+                    "exon_end": exon.get("exon_end"),
+                    "exon_repeat_count": stats["repeat_count"],
+                    "exon_has_spanning_repeat": stats["has_spanning"],
+                    "exon_has_non_spanning_repeat": stats["has_non_spanning"],
+                    "exon_overlap_bp": stats["overlap_bp"],
+                    "exon_overlap_percentage": stats["overlap_percentage"],
+                    "source": item,
+                })
+
+    return results
+
+
+ALL_REPEAT_EXON_MATCHES = flatten_repeat_exon_matches()
+
+
+def is_candidate(row):
+    """
+    The exons starred by default on the website: primary transcript, in-frame, fully coding,
+    contains only non-spanning repeats (at least one), and exactly one repeat.
+    """
+    return (
+        row["is_primary_transcript"]
+        and row["frame_status"] == "in_frame"
+        and row["coding_status"] == "fully_coding"
+        and row["exon_has_non_spanning_repeat"]
+        and not row["exon_has_spanning_repeat"]
+        and row["exon_repeat_count"] == 1
+    )
+
+
+def is_single_repeat_exon(row):
+    """Older, broader filter: in-frame, fully coding exon with exactly one repeat (spanning or not)."""
+    return (
+        row["frame_status"] == "in_frame"
+        and row["coding_status"] == "fully_coding"
+        and row["exon_repeat_count"] == 1
+    )
+
 
 for _row in ALL_REPEAT_EXON_MATCHES:
-    _overlap = EXON_OVERLAP.get((_row["uniprot_id"], _row["transcript_id"], _row["exon_id"]), (None, None))
-    _row["exon_overlap_bp"] = _overlap[0]
-    _row["exon_overlap_percentage"] = _overlap[1]
+    _row["is_candidate_exon"] = is_candidate(_row)
+
+
+def build_protein_summaries():
+    """
+    One summary per UniProt entry, built from all repeat records
+    (including proteins without exon information).
+    """
+    proteins = {}
+
+    for item in repeats_data:
+        key = item.get("uniProtId")
+        if not key:
+            continue
+
+        gene = item.get("geneName", "Unknown")
+        if key not in proteins:
+            proteins[key] = {
+                "gene": gene,
+                "uniprot_id": key,
+                "repeat_type": item.get("repeatType"),
+                "status": item.get("status"),
+                "chrom": item.get("chrom"),
+                "eligibility": gene_eligibility.get(gene, "N/A"),
+                "repeat_count": 0,
+                "transcript_ids": set(),
+                "exon_ids": set(),
+                "exon_numbers": set(),
+                "has_in_frame_exons": False,
+                "has_fully_coding_exons": False,
+                "has_single_repeat_exon": False,
+                "has_candidate_exon": False,
+                "source_repeats": [],
+                "_seen_repeats": set(),
+            }
+
+        protein = proteins[key]
+        repeat_identifier = (item.get("protein_start"), item.get("protein_end"), item.get("position"))
+        if repeat_identifier not in protein["_seen_repeats"]:
+            protein["_seen_repeats"].add(repeat_identifier)
+            protein["repeat_count"] += 1
+            protein["source_repeats"].append(item)
+
+    for row in ALL_REPEAT_EXON_MATCHES:
+        protein = proteins.get(row["uniprot_id"])
+        if protein is None:
+            continue
+        protein["transcript_ids"].add(row["transcript_id"])
+        protein["exon_ids"].add(row["exon_id"])
+        protein["exon_numbers"].add(row["exon_number"])
+        if row["frame_status"] == "in_frame":
+            protein["has_in_frame_exons"] = True
+        if row["coding_status"] == "fully_coding":
+            protein["has_fully_coding_exons"] = True
+        if is_single_repeat_exon(row):
+            protein["has_single_repeat_exon"] = True
+        if row["is_candidate_exon"]:
+            protein["has_candidate_exon"] = True
+
+    for protein in proteins.values():
+        del protein["_seen_repeats"]
+        protein["transcript_ids"] = sorted(x for x in protein["transcript_ids"] if x is not None)
+        protein["exon_ids"] = sorted(x for x in protein["exon_ids"] if x is not None)
+        protein["exon_numbers"] = sorted(x for x in protein["exon_numbers"] if x is not None)
+
+    return list(proteins.values())
+
+
+PROTEIN_SUMMARIES = build_protein_summaries()
+
+
+def paginate(results, page, page_size):
+    total_results = len(results)
+    total_pages = math.ceil(total_results / page_size) if total_results > 0 else 0
+    start_idx = (page - 1) * page_size
+    return {
+        "page": page,
+        "page_size": page_size,
+        "total_results": total_results,
+        "total_pages": total_pages,
+        "results": results[start_idx:start_idx + page_size],
+    }
 
 
 # -----------------------------
@@ -242,7 +357,7 @@ def root():
 def get_raw_repeats():
     return {
         "count": len(repeats_data),
-        "results": repeats_data[:10]
+        "results": repeats_data[:10],
     }
 
 
@@ -297,9 +412,9 @@ def get_repeats(
         if end is not None and row_start is not None and row_start > end:
             continue
 
-                # Exon criteria, the same as the tick boxes on the website.
+        # Exon criteria; the same as the tick boxes on the website.
         # candidate=true switches on all of them (the website default).
-        if (candidate or canonical_only) and not row.get("is_canonical_transcript"):
+        if (candidate or canonical_only) and not row["is_primary_transcript"]:
             continue
 
         if (candidate or in_frame) and row["frame_status"] != "in_frame":
@@ -315,28 +430,14 @@ def get_repeats(
 
         if (candidate or single_repeat) and row["exon_repeat_count"] != 1:
             continue
-        
-        if single_repeat_exon:
-            key = (row["transcript_id"], row["exon_id"])
-            if key not in SINGLE_REPEAT_EXON_KEYS:
-                continue
+
+        if single_repeat_exon and not is_single_repeat_exon(row):
+            continue
 
         results.append(row)
 
-    total_results = len(results)
-    total_pages = math.ceil(total_results / page_size) if total_results > 0 else 0
+    return paginate(results, page, page_size)
 
-    start_idx = (page - 1) * page_size
-    end_idx = start_idx + page_size
-    paginated_results = results[start_idx:end_idx]
-
-    return {
-        "page": page,
-        "page_size": page_size,
-        "total_results": total_results,
-        "total_pages": total_pages,
-        "results": paginated_results
-    }
 
 @app.get("/api/proteins")
 def get_proteins(
@@ -345,74 +446,14 @@ def get_proteins(
     repeat_type: str | None = None,
     status: str | None = None,
     eligibility: str | None = None,
+    candidate: bool = False,
     single_repeat_exon: bool = False,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
 ):
-    proteins = {}
-
-    for row in ALL_REPEAT_EXON_MATCHES:
-        key = row["uniprot_id"]
-        if not key:
-            continue
-
-        if key not in proteins:
-            proteins[key] = {
-                "gene": row["gene"],
-                "uniprot_id": row["uniprot_id"],
-                "repeat_type": row["repeat_type"],
-                "status": row["status"],
-                "chrom": row["chrom"],
-                "eligibility": row["eligibility"],
-                "repeat_count": 0,
-                "transcript_ids": set(),
-                "exon_ids": set(),
-                "exon_numbers": set(),
-                "has_in_frame_exons": False,
-                "has_fully_coding_exons": False,
-                "has_single_repeat_exon": False,
-                "source_repeats": []
-            }
-
-        protein = proteins[key]
-        protein["transcript_ids"].add(row["transcript_id"])
-        protein["exon_ids"].add(row["exon_id"])
-        protein["exon_numbers"].add(row["exon_number"])
-
-        if row["frame_status"] == "in_frame":
-            protein["has_in_frame_exons"] = True
-
-        if row["coding_status"] == "fully_coding":
-            protein["has_fully_coding_exons"] = True
-
-        exon_key = (row["transcript_id"], row["exon_id"])
-        if exon_key in SINGLE_REPEAT_EXON_KEYS:
-            protein["has_single_repeat_exon"] = True
-
-        source_repeat = row["source"]
-        repeat_identifier = (
-            source_repeat.get("uniProtId"),
-            source_repeat.get("protein_start"),
-            source_repeat.get("protein_end"),
-            source_repeat.get("position"),
-        )
-
-        if "_seen_repeats" not in protein:
-            protein["_seen_repeats"] = set()
-
-        if repeat_identifier not in protein["_seen_repeats"]:
-            protein["_seen_repeats"].add(repeat_identifier)
-            protein["repeat_count"] += 1
-            protein["source_repeats"].append(source_repeat)
-
     results = []
-    for protein in proteins.values():
-        protein.pop("_seen_repeats", None)
 
-        protein["transcript_ids"] = sorted([x for x in protein["transcript_ids"] if x is not None])
-        protein["exon_ids"] = sorted([x for x in protein["exon_ids"] if x is not None])
-        protein["exon_numbers"] = sorted([x for x in protein["exon_numbers"] if x is not None])
-
+    for protein in PROTEIN_SUMMARIES:
         if gene and safe_lower(protein["gene"]) != safe_lower(gene):
             continue
 
@@ -428,116 +469,7 @@ def get_proteins(
         if eligibility and safe_lower(protein["eligibility"]) != safe_lower(eligibility):
             continue
 
-        if single_repeat_exon and not protein["has_single_repeat_exon"]:
-            continue
-
-        results.append(protein)
-
-    total_results = len(results)
-    total_pages = math.ceil(total_results / page_size) if total_results > 0 else 0
-
-    start_idx = (page - 1) * page_size
-    end_idx = start_idx + page_size
-    paginated_results = results[start_idx:end_idx]
-
-    return {
-        "page": page,
-        "page_size": page_size,
-        "total_results": total_results,
-        "total_pages": total_pages,
-        "results": paginated_results
-    }
-
-
-
-@app.get("/api/proteins")
-def get_proteins(
-    gene: str | None = None,
-    uniprot_id: str | None = None,
-    repeat_type: str | None = None,
-    status: str | None = None,
-    eligibility: str | None = None,
-    single_repeat_exon: bool = False,
-    page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
-):
-    proteins = {}
-
-    for row in ALL_REPEAT_EXON_MATCHES:
-        key = row["uniprot_id"]
-        if not key:
-            continue
-
-        if key not in proteins:
-            proteins[key] = {
-                "gene": row["gene"],
-                "uniprot_id": row["uniprot_id"],
-                "repeat_type": row["repeat_type"],
-                "status": row["status"],
-                "chrom": row["chrom"],
-                "eligibility": row["eligibility"],
-                "repeat_count": 0,
-                "transcript_ids": set(),
-                "exon_ids": set(),
-                "exon_numbers": set(),
-                "has_in_frame_exons": False,
-                "has_fully_coding_exons": False,
-                "has_single_repeat_exon": False,
-                "source_repeats": []
-            }
-
-        protein = proteins[key]
-        protein["transcript_ids"].add(row["transcript_id"])
-        protein["exon_ids"].add(row["exon_id"])
-        protein["exon_numbers"].add(row["exon_number"])
-
-        if row["frame_status"] == "in_frame":
-            protein["has_in_frame_exons"] = True
-
-        if row["coding_status"] == "fully_coding":
-            protein["has_fully_coding_exons"] = True
-
-        exon_key = (row["transcript_id"], row["exon_id"])
-        if exon_key in SINGLE_REPEAT_EXON_KEYS:
-            protein["has_single_repeat_exon"] = True
-
-        source_repeat = row["source"]
-        repeat_identifier = (
-            source_repeat.get("uniProtId"),
-            source_repeat.get("protein_start"),
-            source_repeat.get("protein_end"),
-            source_repeat.get("position"),
-        )
-
-        if "_seen_repeats" not in protein:
-            protein["_seen_repeats"] = set()
-
-        if repeat_identifier not in protein["_seen_repeats"]:
-            protein["_seen_repeats"].add(repeat_identifier)
-            protein["repeat_count"] += 1
-            protein["source_repeats"].append(source_repeat)
-
-    results = []
-    for protein in proteins.values():
-        protein.pop("_seen_repeats", None)
-
-        protein["transcript_ids"] = sorted([x for x in protein["transcript_ids"] if x is not None])
-        protein["exon_ids"] = sorted([x for x in protein["exon_ids"] if x is not None])
-        protein["exon_numbers"] = sorted([x for x in protein["exon_numbers"] if x is not None])
-
-        if gene and safe_lower(protein["gene"]) != safe_lower(gene):
-            continue
-
-        if uniprot_id and safe_lower(protein["uniprot_id"]) != safe_lower(uniprot_id):
-            continue
-
-        if repeat_type and safe_lower(protein["repeat_type"]) != safe_lower(repeat_type):
-            continue
-
-        if status and safe_lower(protein["status"]) != safe_lower(status):
-            continue
-
-        if eligibility and safe_lower(protein["eligibility"]) != safe_lower(eligibility):
+        if candidate and not protein["has_candidate_exon"]:
             continue
 
         if single_repeat_exon and not protein["has_single_repeat_exon"]:
@@ -545,17 +477,4 @@ def get_proteins(
 
         results.append(protein)
 
-    total_results = len(results)
-    total_pages = math.ceil(total_results / page_size) if total_results > 0 else 0
-
-    start_idx = (page - 1) * page_size
-    end_idx = start_idx + page_size
-    paginated_results = results[start_idx:end_idx]
-
-    return {
-        "page": page,
-        "page_size": page_size,
-        "total_results": total_results,
-        "total_pages": total_pages,
-        "results": paginated_results
-    }
+    return paginate(results, page, page_size)
