@@ -3,6 +3,7 @@ class DataManager {
         this.geneEligibilityMap = new Map();
         this.proteinData = [];
         this.uniqueProteins = {};
+        this.removalAssessmentMap = new Map();
     }
 
     /**
@@ -59,12 +60,43 @@ class DataManager {
     getGeneEligibility(geneName) {
         return this.geneEligibilityMap.get(geneName) || 'N/A';
     }
+    
+    async loadRemovalAssessment() {
+        try {
+            const response = await fetch('repeat_type_assessment.csv');
+            if (!response.ok) {
+                throw new Error(`Failed to fetch assessment: ${response.status}`);
+            }
+            const text = await response.text();
+            text.split(/\r?\n/).slice(1).forEach(line => {
+                const i = line.lastIndexOf(',');
+                if (i < 0) return;
+                const type = line.slice(0, i).replace(/^"|"$/g, '').trim();
+                const label = line.slice(i + 1).trim();
+                if (type && label) this.removalAssessmentMap.set(type, label);
+            });
+        } catch (error) {
+            console.warn('Removal assessment not loaded:', error);
+        }
+    }
+
+    getRemovalAssessment(repeatType) {
+        if (!this.removalAssessmentMap.size) return '';
+        return this.removalAssessmentMap.get(repeatType) || 'Unclear';
+    }
+
+    buildRepeatTypeDetails(repeatTypeCounts) {
+        return Object.entries(repeatTypeCounts || {})
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+            .map(([type, count]) => ({ type, count, assessment: this.getRemovalAssessment(type) }));
+    }
 
     /**
      * Load protein data from JSON
      */
     async loadProteinData() {
         try {
+            await this.loadRemovalAssessment();
             const response = await fetch('./all_annotated_repeats.json');
             if (!response.ok) {
                 throw new Error(`Network response was not ok: ${response.status}`);
@@ -113,6 +145,7 @@ class DataManager {
              // Calculate exon-level properties across all repeats for each protein
         Object.values(uniqueProteins).forEach(protein => {
             protein.hasSingleRepeatExon = this.checkHasSingleRepeatExon(protein.repeats);
+            protein.repeatTypeDetails = this.buildRepeatTypeDetails(protein.repeatTypeCounts);
         });
         
         this.uniqueProteins = uniqueProteins;
