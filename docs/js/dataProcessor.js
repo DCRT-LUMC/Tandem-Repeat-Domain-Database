@@ -281,6 +281,10 @@ export class DataProcessor {
                     if (!tr || !tr.containing_exons) continue;
                     const sizes = toNumList(repeat.blockSizes);
                     const starts = toNumList(repeat.chromStarts);
+                    if (starts.length && sizes.length &&
+                        repeat.chromStart + starts[starts.length - 1] + sizes[sizes.length - 1] !== repeat.chromEnd) {
+                        starts[starts.length - 1] = repeat.chromEnd - repeat.chromStart - sizes[sizes.length - 1];
+                    }
                     for (const exon of tr.containing_exons) {
                         if (!intervalsByExon.has(exon.exon_id)) intervalsByExon.set(exon.exon_id, []);
                         for (let i = 0; i < sizes.length; i++) {
