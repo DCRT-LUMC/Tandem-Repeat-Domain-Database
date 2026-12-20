@@ -59,7 +59,34 @@ export class UIController {
         genecardsLink.href = `https://www.genecards.org/cgi-bin/carddisp.pl?gene=${info.geneName}`;
         
         const pdbLink = document.getElementById('pdbLink');
-        pdbLink.href = `https://www.rcsb.org/search?query=${info.uniProtId}`;
+                const pdbQuery = {
+            query: {
+                type: "group",
+                logical_operator: "and",
+                nodes: [
+                    {
+                        type: "terminal",
+                        service: "text",
+                        parameters: {
+                            attribute: "rcsb_polymer_entity_container_identifiers.reference_sequence_identifiers.database_accession",
+                            operator: "exact_match",
+                            value: info.uniProtId
+                        }
+                    },
+                    {
+                        type: "terminal",
+                        service: "text",
+                        parameters: {
+                            attribute: "rcsb_polymer_entity_container_identifiers.reference_sequence_identifiers.database_name",
+                            operator: "exact_match",
+                            value: "UniProt"
+                        }
+                    }
+                ]
+            },
+            return_type: "entry"
+        };
+        pdbLink.href = `https://www.rcsb.org/search?request=${encodeURIComponent(JSON.stringify(pdbQuery))}`;
     }
 
     createLegend(repeats) {
