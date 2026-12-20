@@ -134,13 +134,13 @@ class TableManager {
         const details = row.repeatTypeDetails;
         if (!details || details.length === 0) return data || '';
         const styles = {
-            'Potentially removable': 'background-color:#2e8b57;color:#fff;',
-            'Unlikely removable': 'background-color:#e67e22;color:#fff;',
-            'Unclear': 'background-color:#6c757d;color:#fff;'
+            'Potentially removable': 'trx-teal',
+            'Unlikely removable': 'trx-soft',
+            'Unclear': 'trx-grey'
         };
         return details.map(d => {
             const label = d.assessment
-                ? `<span class="badge ms-2" style="${styles[d.assessment] || styles['Unclear']}">${d.assessment}</span>`
+                ? `<span class="badge ms-2 ${styles[d.assessment] || styles['Unclear']}">${d.assessment}</span>`
                 : '';
             return `<div style="min-height:28px;display:flex;align-items:center;"><span>${d.type}</span>${label}</div>`;
         }).join('');
@@ -168,7 +168,7 @@ class TableManager {
         if (lowercaseStatus === 'reviewed' || 
             (lowercaseStatus.includes('reviewed') && !lowercaseStatus.includes('unreviewed'))) {
             displayText = 'Reviewed';
-            badgeClass = 'bg-success';
+            badgeClass = 'trx-teal';
         } else if (lowercaseStatus.includes('unreviewed')) {
             displayText = 'Unreviewed';
             badgeClass = 'bg-secondary';
@@ -186,9 +186,9 @@ class TableManager {
             let text = data || 'N/A';
             
             if (data === '1') {
-                badgeClass = 'bg-success';
+                badgeClass = 'trx-teal'
             } else if (data === '2') {
-                badgeClass = 'bg-warning text-dark';
+                badgeClass = 'trx-soft';
             } else if (data === 'N/A') {
                 badgeClass = 'bg-secondary';
             }
