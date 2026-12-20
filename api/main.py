@@ -138,12 +138,12 @@ def build_exon_stats():
     """
     stats = {}
     for item in repeats_data:
-        repeat_key = (item.get("uniProtId"), item.get("protein_start"), item.get("protein_end"))
+        repeat_key = (item.get("protein_start"), item.get("protein_end"))
         for transcript in item.get("ensembl_exon_info", {}).get("transcripts", []):
             transcript_id = transcript.get("transcript_id")
             for exon in transcript.get("containing_exons", []):
                 entry = stats.setdefault(
-                    (transcript_id, exon.get("exon_id")),
+                    (item.get("uniProtId"), transcript_id, exon.get("exon_id")),
                     {"repeats": set(), "has_spanning": False, "has_non_spanning": False},
                 )
                 entry["repeats"].add(repeat_key)
@@ -157,7 +157,7 @@ def build_exon_stats():
 EXON_STATS = build_exon_stats()
 
 for _row in ALL_REPEAT_EXON_MATCHES:
-    _stats = EXON_STATS.get((_row["transcript_id"], _row["exon_id"]), {})
+    _stats = EXON_STATS.get((_row["uniprot_id"], _row["transcript_id"], _row["exon_id"]), {})
     _row["exon_repeat_count"] = len(_stats.get("repeats", ()))
     _row["exon_has_spanning_repeat"] = _stats.get("has_spanning", False)
     _row["exon_has_non_spanning_repeat"] = _stats.get("has_non_spanning", False)
