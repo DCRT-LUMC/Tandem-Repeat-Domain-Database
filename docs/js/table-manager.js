@@ -52,7 +52,7 @@ class TableManager {
             },
             { 
                 data: 'repeatType',
-                title: 'Repeat Type and Removal Assessment',
+                title: 'Repeat Type and Assessment',
                 render: this.renderRepeatType
             },
             { 
