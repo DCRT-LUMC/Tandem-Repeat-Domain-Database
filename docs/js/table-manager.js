@@ -52,7 +52,8 @@ class TableManager {
             },
             { 
                 data: 'repeatType',
-                title: 'Repeat Type'
+                title: 'Repeat Type and Removal Assessment',
+                render: this.renderRepeatType
             },
             { 
                 data: 'repeatCount',
@@ -83,15 +84,15 @@ class TableManager {
      */
     getColumnDefinitions() {
         return [
-            { width: "7%", targets: 0 },
-            { width: "10%", targets: 1 },
-            { width: "12%", targets: 2 },
-            { width: "13%", targets: 3 },
-            { width: "13%", targets: 4 },
-            { width: "9%", targets: 5, className: "text-center" },
-            { width: "10%", targets: 6, className: "text-center" },
-            { width: "10%", targets: 7, className: "text-center" },
-            { width: "16%", targets: 8, className: "text-center", orderable: false }
+            { width: "6%", targets: 0 },
+            { width: "9%", targets: 1 },
+            { width: "10%", targets: 2 },
+            { width: "10%", targets: 3 },
+            { width: "26%", targets: 4 },
+            { width: "8%", targets: 5, className: "text-center" },
+            { width: "9%", targets: 6, className: "text-center" },
+            { width: "9%", targets: 7, className: "text-center" },
+            { width: "13%", targets: 8, className: "text-center", orderable: false }
         ];
     }
 
@@ -128,8 +129,30 @@ class TableManager {
     /**
      * Render repeat count with badge
      */
-    renderRepeatCount(data) {
-        return `<span class="badge bg-primary">${data}</span>`;
+        renderRepeatType(data, type, row) {
+        if (type !== 'display') return data;
+        const details = row.repeatTypeDetails;
+        if (!details || details.length === 0) return data || '';
+        const styles = {
+            'Potentially removable': 'background-color:#2e8b57;color:#fff;',
+            'Unlikely removable': 'background-color:#e67e22;color:#fff;',
+            'Unclear': 'background-color:#6c757d;color:#fff;'
+        };
+        return details.map(d => {
+            const label = d.assessment
+                ? `<span class="badge ms-2" style="${styles[d.assessment] || styles['Unclear']}">${d.assessment}</span>`
+                : '';
+            return `<div style="min-height:28px;display:flex;align-items:center;"><span>${d.type}</span>${label}</div>`;
+        }).join('');
+    }
+
+    renderRepeatCount(data, type, row) {
+        if (type !== 'display') return data;
+        const details = row.repeatTypeDetails;
+        if (!details || details.length === 0) return `<span class="badge bg-primary">${data}</span>`;
+        return details.map(d =>
+            `<div style="min-height:28px;display:flex;align-items:center;justify-content:center;"><span class="badge bg-primary">${d.count}</span></div>`
+        ).join('');
     }
 
     /**
