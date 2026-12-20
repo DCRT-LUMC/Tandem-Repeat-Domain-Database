@@ -55,6 +55,13 @@
         <div class="row">
             <div class="col-lg-8 mx-auto">
 
+                <div class="alert alert-warning" role="alert">
+                    <strong>New API address (20 December 2026).</strong>
+                    The API is now served from <code>https://trexomedb-api.onrender.com</code>.
+                    The former address (<code>tandem-repeat-domain-database.onrender.com</code>) is no longer maintained and its data are out of date.
+                    Please update your requests. The exon filters and overlap values described below are available only at the new address.
+                </div>
+
                 <div class="card">
                     <div class="card-header">
                         <i class="fas fa-code me-2"></i> API overview
@@ -179,6 +186,16 @@
                                     </tr>
                                     <tr>
                                         <td><code>/api/repeats</code> and <code>/api/proteins</code></td>
+                                        <td><code>repeat_type_assessment</code></td>
+                                        <td>Filter by the repeat type assessment: <code>Potentially removable</code>, <code>Unlikely removable</code> or <code>Unclear</code>. On <code>/api/proteins</code> a protein is returned if at least one of its repeat types has the chosen assessment.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>/api/repeats</code></td>
+                                        <td><code>repeat_type</code></td>
+                                        <td>Filter by repeat type (for example <code>WD</code> or <code>TPR</code>).</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>/api/repeats</code> and <code>/api/proteins</code></td>
                                         <td><code>page</code>, <code>page_size</code></td>
                                         <td>Pagination parameters. Maximum page size is 200.</td>
                                     </tr>
@@ -210,6 +227,9 @@
                         <p><strong>Candidate exons for one protein</strong> (all exon criteria applied; KIDINS220)<br>
                         <code>GET https://trexomedb-api.onrender.com/api/repeats?uniprot_id=Q9ULH0&amp;candidate=true</code></p>
 
+                        <p><strong>Repeats of a type with a given assessment</strong> (candidate exons in repeats that are potentially removable)<br>
+                        <code>GET https://trexomedb-api.onrender.com/api/repeats?candidate=true&amp;repeat_type_assessment=Potentially%20removable</code></p>
+
                         <p><strong>Choose individual criteria</strong><br>
                         <code>GET https://trexomedb-api.onrender.com/api/repeats?uniprot_id=Q9UG01&amp;canonical_only=true&amp;in_frame=true&amp;fully_coding=true</code></p>
 
@@ -231,7 +251,8 @@
                             <li><code>exon_overlap_bp</code> and <code>exon_overlap_percentage</code> give the part of the exon covered by all repeats of the protein together (union of the repeat blocks). The percentage is the overlap divided by the exon length (exon end &minus; exon start + 1). It is <code>null</code> when no overlap can be determined from the repeat block coordinates.</li>
                             <li>Repeats are counted per protein entry (UniProt accession), as on the website. Query by <code>uniprot_id</code> rather than <code>gene</code>, because a gene can have several UniProt entries.</li>
                             <li><code>is_primary_transcript</code> marks the transcript that the website shows for the protein; <code>is_canonical_transcript</code> is the Ensembl canonical flag.</li>
-                            <li><code>/api/proteins</code> returns one record for each of the 2,859 UniProt entries, including entries without exon information.</li>
+                            <li><code>/api/proteins</code> returns one record for each of the 2,859 UniProt entries, including entries without exon information. The field <code>repeat_types</code> lists every repeat type of the protein with its own count and assessment (for example 13 TPR repeats, potentially removable, and 9 WD repeats, unlikely removable, for IFT172).</li>
+                            <li><code>repeat_type_assessment</code> is a first-pass assessment per repeat type of whether repeats of this type can potentially be removed: <code>Potentially removable</code>, <code>Unlikely removable</code> or <code>Unclear</code>. It is assigned per repeat type and does not replace the evaluation of the individual protein.</li>
                             <li>The nested <code>source</code> object is the original record of one repeat. The overlap values inside it (<code>overlap_bp</code>, <code>overlap_percentage</code>) describe that single repeat only, whereas <code>exon_overlap_bp</code> and <code>exon_overlap_percentage</code> describe all repeats of the protein together. Both use the same definition (exon length = end &minus; start + 1).</li>
                             <li>The API runs on a free hosting plan and may need up to a minute to respond to the first request after a period of inactivity.</li>
                         </ul>
