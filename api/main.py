@@ -161,9 +161,7 @@ for _row in ALL_REPEAT_EXON_MATCHES:
     _row["exon_repeat_count"] = len(_stats.get("repeats", ()))
     _row["exon_has_spanning_repeat"] = _stats.get("has_spanning", False)
     _row["exon_has_non_spanning_repeat"] = _stats.get("has_non_spanning", False)
-    
-
-        def _to_int_list(value):
+    def _to_int_list(value):
             if isinstance(value, list):
                 return [int(v) for v in value]
             return [int(v) for v in str(value).split(",") if v.strip() != ""]
@@ -221,6 +219,8 @@ for _row in ALL_REPEAT_EXON_MATCHES:
                 result[key] = (covered, percentage)
             return result
 
+
+        
 
 EXON_OVERLAP = build_exon_overlap()
 
