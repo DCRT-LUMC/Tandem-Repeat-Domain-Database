@@ -233,6 +233,7 @@ export class DataProcessor {
                         }],
                         repeat_start: exon.protein_start,
                         repeat_end: exon.protein_end,
+                        overlap_bp: exon.overlap_bp || 0,
                         overlap_percentage: exon.overlap_percentage,
                         exon_genomic_start: exon.exon_start,
                         exon_genomic_end: exon.exon_end,
@@ -260,12 +261,20 @@ export class DataProcessor {
                         if (repeat.blockCount > 1) {
                             existingExon.has_higher_blockcount = true;
                         }
-                        
+                        existingExon.overlap_bp += (exon.overlap_bp || 0);
                         exonMap.set(exonKey, existingExon);
                     }
                 }
             }
         }
+        
+        // Recalculate overlap %: all repeats in the exon together, divided by the full exon length (end - start + 1)
+        exonMap.forEach(ex => {
+            const exonLength = (ex.exon_genomic_end - ex.exon_genomic_start) + 1;
+            if (exonLength > 0) {
+                ex.overlap_percentage = Math.min(100, Math.round((ex.overlap_bp / exonLength) * 10000) / 100);
+            }
+        });
         
         exonData.exons = Array.from(exonMap.values()).sort((a, b) => a.exon_number - b.exon_number);
         
