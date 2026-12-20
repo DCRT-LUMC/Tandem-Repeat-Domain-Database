@@ -194,12 +194,13 @@ export class UIController {
                         <strong>Overlap %:</strong>&nbsp; Percentage of exon covered by repeats
                     </div>
                     <div class="legend-item exon-legend-item">
-                        <strong>Overlaps Repeats:</strong>&nbsp;Repeats in the exon (for example WD4 is the fourth WD repeat of the protein) and the repeat type assessment (first-pass assessment per repeat type, not per individual protein)
+                        <strong>Overlaps Repeats:</strong>&nbsp;Repeats in the exon (for example WD4 is the fourth WD repeat of the protein)
                     </div>
                     <div class="legend-item exon-legend-item">
                         <i class="fas fa-star text-success"></i>&nbsp;&nbsp;Exons matching selected criteria
                     </div>
                 </div>
+                ${this.buildAssessmentNote(exonData.exons)}
                 <table class="table table-sm table-striped">
                     <thead>
                         <tr>
@@ -239,7 +240,9 @@ export class UIController {
         let rowsHtml = '';
         
         exons.forEach(exon => {
-            const repeatLabels = this.formatExonRepeats(exon);
+            const repeatLabels = exon.repeat_regions ? 
+                exon.repeat_regions.map(r => r.label).join(", ") : 
+                "Unknown";
             
             const frameStatus = this.formatFrameStatus(exon.frame_status);
             const codingStatus = this.formatCodingStatus(exon.coding_status);
@@ -268,21 +271,21 @@ export class UIController {
         return rowsHtml;
     }
 
-    formatExonRepeats(exon) {
-        if (!exon.repeat_regions || exon.repeat_regions.length === 0) return 'Unknown';
+    buildAssessmentNote(exons) {
         const colours = {
             'Potentially removable': 'background-color:#017f82;color:#fff;',
             'Unlikely removable': 'background-color:#e9e6f7;color:#382c84;',
             'Unclear': 'background-color:#eef1f5;color:#475569;border:1px solid #cbd5e1;'
         };
-        const repeatText = exon.repeat_regions
-            .map(r => r.label)
-            .join(', ');
-        const assessments = [...new Set(exon.repeat_regions.map(r => r.assessment).filter(Boolean))];
-        const badges = assessments
-            .map(a => `<span class="badge me-1" style="${colours[a] || colours['Unclear']}">${a}</span>`)
-            .join('');
-        return `<div>${repeatText}</div>` + (badges ? `<div class="mt-1">${badges}</div>` : '');
+        const byType = new Map();
+        (exons || []).forEach(exon => (exon.repeat_regions || []).forEach(r => {
+            if (r.assessment && !byType.has(r.repeatType)) byType.set(r.repeatType, r.assessment);
+        }));
+        if (byType.size === 0) return '';
+        const items = [...byType.entries()]
+            .map(([type, a]) => `${type} repeats: <span class="badge" style="${colours[a] || colours['Unclear']}">${a}</span>`)
+            .join(' &nbsp;&middot;&nbsp; ');
+        return `<div class="mb-2" style="font-size:0.9em;"><strong>Repeat type assessment</strong> (first pass, for the repeat type as a whole, not for the individual repeats or exons shown below): ${items}</div>`;
     }
 
     updateExonTableStars(exons) {
