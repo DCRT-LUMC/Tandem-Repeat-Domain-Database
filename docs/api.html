@@ -68,13 +68,13 @@
                         </p>
 
                         <div class="d-flex flex-wrap gap-2 mt-3">
-                            <a class="btn btn-primary btn-sm" href="https://tandem-repeat-domain-database.onrender.com/docs" target="_blank" rel="noopener noreferrer">
+                            <a class="btn btn-primary btn-sm" href="https://trexomedb-api.onrender.com/docs" target="_blank" rel="noopener noreferrer">
                                 <i class="fas fa-book me-1"></i> Interactive API Docs
                             </a>
-                            <a class="btn btn-outline-primary btn-sm" href="https://tandem-repeat-domain-database.onrender.com/api/repeats" target="_blank" rel="noopener noreferrer">
+                            <a class="btn btn-outline-primary btn-sm" href="https://trexomedb-api.onrender.com/api/repeats" target="_blank" rel="noopener noreferrer">
                                 View /api/repeats
                             </a>
-                            <a class="btn btn-outline-primary btn-sm" href="https://tandem-repeat-domain-database.onrender.com/api/proteins" target="_blank" rel="noopener noreferrer">
+                            <a class="btn btn-outline-primary btn-sm" href="https://trexomedb-api.onrender.com/api/proteins" target="_blank" rel="noopener noreferrer">
                                 View /api/proteins
                             </a>
                         </div>
@@ -144,8 +144,38 @@
                                     </tr>
                                     <tr>
                                         <td><code>/api/repeats</code></td>
+                                        <td><code>candidate=true</code></td>
+                                        <td>Apply all exon criteria below together (canonical transcript, in-frame, fully coding, non-spanning repeat, single repeat). This reproduces exactly the exons that are starred by default in the exon table of the website. Also available on <code>/api/proteins</code>, where it returns proteins with at least one such exon.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>/api/repeats</code></td>
+                                        <td><code>canonical_only</code></td>
+                                        <td>Restrict to the transcript that the website shows for the protein (its canonical transcript).</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>/api/repeats</code></td>
+                                        <td><code>in_frame</code></td>
+                                        <td>Restrict to in-frame exons (exon length divisible by 3).</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>/api/repeats</code></td>
+                                        <td><code>fully_coding</code></td>
+                                        <td>Restrict to fully coding exons (no non-coding sections).</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>/api/repeats</code></td>
+                                        <td><code>non_spanning</code></td>
+                                        <td>Restrict to exons that contain at least one non-spanning repeat (contained in a single exon) and no exon-spanning repeat.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>/api/repeats</code></td>
+                                        <td><code>single_repeat</code></td>
+                                        <td>Restrict to exons that contain exactly one repeat of the same protein entry.</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>/api/repeats</code></td>
                                         <td><code>single_repeat_exon</code></td>
-                                        <td>Restrict to exons that are in-frame, fully coding, and contain exactly one repeat.</td>
+                                        <td>Older, broader filter: in-frame, fully coding exons containing exactly one repeat of the protein, regardless of whether that repeat spans several exons and on any transcript. For candidate exons use <code>candidate=true</code> instead.</td>
                                     </tr>
                                     <tr>
                                         <td><code>/api/repeats</code> and <code>/api/proteins</code></td>
@@ -169,22 +199,42 @@
                     </div>
                     <div class="card-body">
                         <p><strong>All repeats for one gene</strong><br>
-                        <code>GET https://tandem-repeat-domain-database.onrender.com/api/repeats?gene=KLHL17</code></p>
+                        <code>GET https://trexomedb-api.onrender.com/api/repeats?gene=KLHL17</code></p>
 
                         <p><strong>Filter by exon ID</strong><br>
-                        <code>GET https://tandem-repeat-domain-database.onrender.com/api/repeats?exon_id=ENSE00001365077</code></p>
+                        <code>GET https://trexomedb-api.onrender.com/api/repeats?exon_id=ENSE00001365077</code></p>
 
                         <p><strong>Filter by genomic interval</strong><br>
-                        <code>GET https://tandem-repeat-domain-database.onrender.com/api/repeats?chrom=chr1&amp;start=963000&amp;end=964000</code></p>
+                        <code>GET https://trexomedb-api.onrender.com/api/repeats?chrom=chr1&amp;start=963000&amp;end=964000</code></p>
 
-                        <p><strong>Single-repeat candidate exons</strong><br>
-                        <code>GET https://tandem-repeat-domain-database.onrender.com/api/repeats?single_repeat_exon=true</code></p>
+                        <p><strong>Candidate exons for one protein</strong> (all exon criteria applied; KIDINS220)<br>
+                        <code>GET https://trexomedb-api.onrender.com/api/repeats?uniprot_id=Q9ULH0&amp;candidate=true</code></p>
+
+                        <p><strong>Choose individual criteria</strong><br>
+                        <code>GET https://trexomedb-api.onrender.com/api/repeats?uniprot_id=Q9UG01&amp;canonical_only=true&amp;in_frame=true&amp;fully_coding=true</code></p>
 
                         <p><strong>Protein-level summary</strong><br>
-                        <code>GET https://tandem-repeat-domain-database.onrender.com/api/proteins?gene=KLHL17</code></p>
+                        <code>GET https://trexomedb-api.onrender.com/api/proteins?gene=KLHL17</code></p>
 
                         <p class="mb-0"><strong>Paginated query</strong><br>
-                        <code>GET https://tandem-repeat-domain-database.onrender.com/api/repeats?page=1&amp;page_size=50</code></p>
+                        <code>GET https://trexomedb-api.onrender.com/api/repeats?page=1&amp;page_size=50</code></p>
+                    </div>
+                </div>
+
+                <div class="card mt-4">
+                    <div class="card-header">
+                        <i class="fas fa-info-circle me-2"></i> Exon-level fields and notes
+                    </div>
+                    <div class="card-body">
+                        <ul class="mb-0">
+                            <li><code>exon_repeat_count</code>, <code>exon_has_spanning_repeat</code> and <code>exon_has_non_spanning_repeat</code> describe the repeats of the same protein entry (UniProt accession) that overlap the exon, in the same way as the exon table on the website.</li>
+                            <li><code>exon_overlap_bp</code> and <code>exon_overlap_percentage</code> give the part of the exon covered by all repeats of the protein together (union of the repeat blocks). The percentage is the overlap divided by the exon length (exon end &minus; exon start + 1). It is <code>null</code> when no overlap can be determined from the repeat block coordinates.</li>
+                            <li>Repeats are counted per protein entry (UniProt accession), as on the website. Query by <code>uniprot_id</code> rather than <code>gene</code>, because a gene can have several UniProt entries.</li>
+                            <li><code>is_primary_transcript</code> marks the transcript that the website shows for the protein; <code>is_canonical_transcript</code> is the Ensembl canonical flag.</li>
+                            <li><code>/api/proteins</code> returns one record for each of the 2,859 UniProt entries, including entries without exon information.</li>
+                            <li>The nested <code>source</code> object is the original record of one repeat. The overlap values inside it (<code>overlap_bp</code>, <code>overlap_percentage</code>) describe that single repeat only, whereas <code>exon_overlap_bp</code> and <code>exon_overlap_percentage</code> describe all repeats of the protein together. Both use the same definition (exon length = end &minus; start + 1).</li>
+                            <li>The API runs on a free hosting plan and may need up to a minute to respond to the first request after a period of inactivity.</li>
+                        </ul>
                     </div>
                 </div>
 
