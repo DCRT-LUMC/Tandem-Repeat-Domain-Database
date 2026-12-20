@@ -28,8 +28,12 @@ export class UIController {
         document.getElementById('genomicRange').textContent = info.genomicRange || 'Not available';
         
         // Update repeat summary
-        const repeatSummaryText = Object.entries(info.repeatTypeCounts || {})
-            .map(([type, count]) => `${count} ${type} repeat${count === 1 ? '' : 's'}`)
+        const summaryDetails = (info.repeatTypeDetails && info.repeatTypeDetails.length)
+            ? info.repeatTypeDetails
+            : Object.entries(info.repeatTypeCounts || {}).map(([type, count]) => ({ type, count, assessment: '' }));
+        const repeatSummaryText = summaryDetails
+            .map(d => `${d.count} ${d.type} repeat${d.count === 1 ? '' : 's'}` +
+                (d.assessment ? ` (${d.assessment.toLowerCase()})` : ''))
             .join(', ');
         
         document.getElementById('repeatSummary').textContent =
