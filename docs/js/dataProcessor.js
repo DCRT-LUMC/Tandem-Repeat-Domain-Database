@@ -149,7 +149,8 @@ export class DataProcessor {
                 chromStarts: repeat.chromStarts,
                 repeatType: repeatType,
                 blockCount: repeat.blockCount,
-                label: label
+                label: label,
+                assessment: this.assessmentMap.size ? (this.assessmentMap.get(repeatType) || 'Unclear') : ''
             });
         } else {
             const posMatch = repeat.position && repeat.position.match(/amino acids (\d+)-(\d+)/);
@@ -174,7 +175,8 @@ export class DataProcessor {
                     chromStarts: repeat.chromStarts,
                     repeatType: repeatType,
                     blockCount: repeat.blockCount,
-                    label: label
+                    label: label,
+                    assessment: this.assessmentMap.size ? (this.assessmentMap.get(repeatType) || 'Unclear') : ''
                 });
             }
         }
@@ -261,7 +263,8 @@ export class DataProcessor {
                             repeatType: repeat.repeatType || 'Unknown',
                             start: repeatStart,
                             end: repeatEnd,
-                            blockCount: repeat.blockCount
+                            blockCount: repeat.blockCount,
+                            assessment: repeat.assessment
                         }],
                         repeat_start: exon.protein_start,
                         repeat_end: exon.protein_end,
@@ -283,7 +286,8 @@ export class DataProcessor {
                             repeatType: repeat.repeatType || 'Unknown',
                             start: repeatStart,
                             end: repeatEnd,
-                            blockCount: repeat.blockCount
+                            blockCount: repeat.blockCount,
+                            assessment: repeat.assessment
                         });
                         
                         if (hasBlockCount1) {
