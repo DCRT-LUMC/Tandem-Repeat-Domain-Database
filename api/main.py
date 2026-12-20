@@ -161,6 +161,73 @@ for _row in ALL_REPEAT_EXON_MATCHES:
     _row["exon_repeat_count"] = len(_stats.get("repeats", ()))
     _row["exon_has_spanning_repeat"] = _stats.get("has_spanning", False)
     _row["exon_has_non_spanning_repeat"] = _stats.get("has_non_spanning", False)
+    
+
+        def _to_int_list(value):
+            if isinstance(value, list):
+                return [int(v) for v in value]
+            return [int(v) for v in str(value).split(",") if v.strip() != ""]
+        
+        
+        def build_exon_overlap():
+            """
+            Overlap of each exon with all repeats of the same protein (union of the repeat blocks),
+            in 1-based inclusive coordinates. Percentage = overlap / (exon_end - exon_start + 1) * 100.
+            Same calculation as the exon table on the website.
+            """
+            intervals = {}
+            exon_lengths = {}
+            for item in repeats_data:
+                sizes = _to_int_list(item.get("blockSizes", []))
+                starts = _to_int_list(item.get("chromStarts", []))
+                chrom_start = item.get("chromStart")
+                chrom_end = item.get("chromEnd")
+                if not sizes or not starts or chrom_start is None:
+                    continue
+                # In UCSC data the last block must end at chromEnd; correct inconsistent offsets
+                if chrom_end is not None and chrom_start + starts[-1] + sizes[-1] != chrom_end:
+                    starts[-1] = chrom_end - chrom_start - sizes[-1]
+                for transcript in item.get("ensembl_exon_info", {}).get("transcripts", []):
+                    transcript_id = transcript.get("transcript_id")
+                    for exon in transcript.get("containing_exons", []):
+                        exon_start = exon.get("exon_start")
+                        exon_end = exon.get("exon_end")
+                        key = (item.get("uniProtId"), transcript_id, exon.get("exon_id"))
+                        exon_lengths[key] = exon_end - exon_start + 1
+                        blocks = intervals.setdefault(key, [])
+                        for offset, size in zip(starts, sizes):
+                            overlap_start = max(chrom_start + offset + 1, exon_start)
+                            overlap_end = min(chrom_start + offset + size, exon_end)
+                            if overlap_end >= overlap_start:
+                                blocks.append((overlap_start, overlap_end))
+        
+            result = {}
+            for key, blocks in intervals.items():
+                covered = 0
+                current_start = current_end = None
+                for block_start, block_end in sorted(blocks):
+                    if current_end is None or block_start > current_end + 1:
+                        if current_end is not None:
+                            covered += current_end - current_start + 1
+                        current_start, current_end = block_start, block_end
+                    elif block_end > current_end:
+                        current_end = block_end
+                if current_end is not None:
+                    covered += current_end - current_start + 1
+                length = exon_lengths[key]
+                percentage = None
+                if covered > 0 and length > 0:
+                    percentage = math.floor(min(100.0, covered / length * 100) * 100 + 0.5) / 100
+                result[key] = (covered, percentage)
+            return result
+
+
+EXON_OVERLAP = build_exon_overlap()
+
+for _row in ALL_REPEAT_EXON_MATCHES:
+    _overlap = EXON_OVERLAP.get((_row["uniprot_id"], _row["transcript_id"], _row["exon_id"]), (None, None))
+    _row["exon_overlap_bp"] = _overlap[0]
+    _row["exon_overlap_percentage"] = _overlap[1]
 
 
 # -----------------------------
