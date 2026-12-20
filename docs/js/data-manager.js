@@ -10,7 +10,7 @@ class DataManager {
      */
     async loadGeneEligibilityData() {
         try {
-            const response = await fetch('DCRT_Gene_list_August_2024.csv');
+            const response = await fetch('DCRT_Gene_list_July_2025.csv');
             if (!response.ok) {
                 throw new Error(`Failed to fetch CSV: ${response.status}`);
             }
