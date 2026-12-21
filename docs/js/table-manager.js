@@ -163,11 +163,12 @@ class TableManager {
      */
     static buildAssessmentLegend() {
         const items = ['Potentially removable', 'Unlikely removable', 'Unclear']
-            .map(a => `<span class="me-4" style="white-space:nowrap;">${TableManager.flagDot(a, 13)}${a}</span>`)
+            .map(a => `<span class="me-5" style="white-space:nowrap;">${TableManager.flagDot(a, 17)}${a}</span>`)
             .join('');
-        return `<div id="assessmentLegend" style="border:2px solid #382c84;border-radius:8px;padding:8px 14px;margin-bottom:12px;background:#fff;">
-            <span style="font-weight:600;" class="me-3">Repeat type assessment</span>${items}
-            <div class="text-muted" style="font-size:0.85rem;margin-top:2px;">First pass, for the repeat type as a whole, not for individual repeats or exons.</div>
+        return `<div id="assessmentLegend" style="border:2px solid #382c84;border-radius:10px;padding:14px 20px;margin:20px 0 16px 0;background:#fff;">
+            <div style="font-size:1.3rem;font-weight:600;margin-bottom:6px;">Repeat type assessment</div>
+            <div style="font-size:1.2rem;">${items}</div>
+            <div class="text-muted" style="font-size:0.95rem;margin-top:6px;">First pass, for the repeat type as a whole, not for individual repeats or exons.</div>
         </div>`;
     }
 
