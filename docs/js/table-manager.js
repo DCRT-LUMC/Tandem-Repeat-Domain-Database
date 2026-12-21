@@ -26,7 +26,7 @@ class TableManager {
             }
         });
     
-        $('#proteinTable_wrapper').prepend(TableManager.buildAssessmentLegend() + TableManager.buildEligibilityNote());
+        $('#proteinTable_wrapper').prepend(TableManager.buildAssessmentLegend());
         this.setupCustomSearch();
         return this.table;
     }
@@ -174,6 +174,8 @@ class TableManager {
         return `<div id="assessmentLegend" style="border:2px solid #382c84;border-radius:8px;padding:8px 14px;margin:14px 0 12px 0;background:#fff;">
             <div style="margin-bottom:5px;"><span style="font-size:1rem;font-weight:600;">Repeat type assessment</span> <span class="text-muted" style="font-size:0.8rem;margin-left:8px;">First pass, for the repeat type as a whole, not for individual repeats or exons.</span></div>
             <div style="display:flex;flex-wrap:wrap;gap:8px 24px;">${items}</div>
+            <hr style="margin:10px 0 8px 0;border:0;border-top:1px solid #cbd5e1;opacity:1;">
+            ${TableManager.buildEligibilityNote()}
         </div>`;
     }
 
@@ -186,7 +188,7 @@ class TableManager {
             ['N/A', 'Not evaluated by the DCRT, including genes outside the neurological focus. This reflects the absence of an assessment and does not imply that the gene is unsuitable for genetic intervention.']
         ];
         const items = defs.map(([v, text]) => `<div style="flex:1 1 220px;min-width:200px;font-size:0.8rem;line-height:1.3;">${badge(v)}${text}</div>`).join('');
-        return `<div id="eligibilityNote" style="border:1px solid #cbd5e1;border-radius:8px;padding:8px 14px;margin:0 0 12px 0;background:#fff;">
+        return `<div id="eligibilityNote">
             <div style="margin-bottom:5px;font-size:0.9rem;"><span style="font-weight:600;">Eligibility</span> <span class="text-muted" style="font-size:0.8rem;margin-left:6px;">DCRT gene list (July 2025): manual assessment of genes and their diseases as targets for genetic intervention, especially ASOs, based on general disease characteristics and not on a specific variant. Current focus: neurological disorders. <a href="https://rnatherapy.nl/our-work" target="_blank" rel="noopener">Full description and gene list</a></span></div>
             <div style="display:flex;flex-wrap:wrap;gap:6px 22px;">${items}</div>
         </div>`;
