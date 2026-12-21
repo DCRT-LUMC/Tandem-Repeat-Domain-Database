@@ -143,6 +143,43 @@ def primary_transcripts():
 PRIMARY_TRANSCRIPT = primary_transcripts()
 
 
+def resolve_frame_status(exon):
+    """
+    in_frame / out_of_frame only make sense for an exon with coding sequence on both sides.
+    An exon that contains the start of the coding sequence (5' UTR, or an exon that begins at
+    residue 1) or its end (3' UTR) is labelled as such, because skipping it would remove the
+    start or stop codon. The original label is kept as frame_status_original.
+    """
+    if exon.get("coding_status") == "non_coding":
+        return "non_coding"
+    utr = exon.get("utr_status") or ""
+    has_5 = "5'" in utr
+    has_3 = "3'" in utr
+    if has_5 and has_3:
+        return "start_and_stop_codon"
+    if has_5:
+        return "start_codon"
+    if has_3:
+        return "stop_codon"
+    protein_start = exon.get("protein_start")
+    starts_protein = protein_start == 1 or (isinstance(protein_start, list) and 1 in protein_start)
+    if exon.get("coding_status") == "fully_coding" and starts_protein:
+        return "start_codon"
+    return exon.get("frame_status")
+
+
+def relabel_frame_status():
+    for item in repeats_data:
+        for transcript in item.get("ensembl_exon_info", {}).get("transcripts", []):
+            for exon in transcript.get("containing_exons", []):
+                if "frame_status_original" not in exon:
+                    exon["frame_status_original"] = exon.get("frame_status")
+                exon["frame_status"] = resolve_frame_status(exon)
+
+
+relabel_frame_status()
+
+
 def assign_repeat_labels():
     """
     Number the repeats the same way as the website: by position in the protein, counted per repeat
