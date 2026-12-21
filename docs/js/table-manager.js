@@ -15,6 +15,7 @@ class TableManager {
             columns: this.getColumnConfiguration(),
             order: [[1, 'asc']],
             pageLength: 15,
+            lengthMenu: [10, 15, 25, 50, 100],
             dom: 'lfrtip',
             responsive: true,
             columnDefs: this.getColumnDefinitions(),
@@ -25,6 +26,7 @@ class TableManager {
             }
         });
     
+        $('#proteinTable_wrapper').prepend(TableManager.buildAssessmentLegend());
         this.setupCustomSearch();
         return this.table;
     }
@@ -52,7 +54,7 @@ class TableManager {
             },
             { 
                 data: 'repeatType',
-                title: 'Repeat Type and Assessment',
+                title: 'Repeat Type',
                 render: this.renderRepeatType
             },
             { 
@@ -129,21 +131,44 @@ class TableManager {
     /**
      * Render repeat count with badge
      */
-        renderRepeatType(data, type, row) {
+    renderRepeatType(data, type, row) {
         if (type !== 'display') return data;
         const details = row.repeatTypeDetails;
         if (!details || details.length === 0) return data || '';
-        const styles = {
-            'Potentially removable': 'trx-teal',
-            'Unlikely removable': 'trx-soft',
-            'Unclear': 'trx-grey'
+        return details.map(d =>
+            `<div style="min-height:28px;display:flex;align-items:center;">${TableManager.flagDot(d.assessment)}<span>${d.type}</span></div>`
+        ).join('');
+    }
+
+    /**
+     * Colour of the repeat type assessment (same colours as on the entry pages)
+     */
+    static flagColour(assessment) {
+        const colours = {
+            'Potentially removable': '#017f82',
+            'Unlikely removable': '#4a3ca0',
+            'Unclear': '#8b95a5'
         };
-        return details.map(d => {
-            const label = d.assessment
-                ? `<span class="badge ms-2 ${styles[d.assessment] || styles['Unclear']}">${d.assessment}</span>`
-                : '';
-            return `<div style="min-height:28px;display:flex;align-items:center;"><span>${d.type}</span>${label}</div>`;
-        }).join('');
+        return colours[assessment] || null;
+    }
+
+    static flagDot(assessment, size = 11) {
+        const colour = TableManager.flagColour(assessment);
+        if (!colour) return '';
+        return `<span title="${assessment}" style="display:inline-block;flex:none;width:${size}px;height:${size}px;border-radius:50%;background-color:${colour};margin-right:7px;"></span>`;
+    }
+
+    /**
+     * Legend for the dots in the Repeat Type column
+     */
+    static buildAssessmentLegend() {
+        const items = ['Potentially removable', 'Unlikely removable', 'Unclear']
+            .map(a => `<span class="me-4" style="white-space:nowrap;">${TableManager.flagDot(a, 13)}${a}</span>`)
+            .join('');
+        return `<div id="assessmentLegend" style="border:2px solid #382c84;border-radius:8px;padding:8px 14px;margin-bottom:12px;background:#fff;">
+            <span style="font-weight:600;" class="me-3">Repeat type assessment</span>${items}
+            <div class="text-muted" style="font-size:0.85rem;margin-top:2px;">First pass, for the repeat type as a whole, not for individual repeats or exons.</div>
+        </div>`;
     }
 
     renderRepeatCount(data, type, row) {
@@ -188,7 +213,7 @@ class TableManager {
             if (data === '1') {
                 badgeClass = 'trx-teal'
             } else if (data === '2') {
-                badgeClass = 'trx-soft';
+                return `<span class="badge" style="background-color:#3b7ea8;color:#fff;">${text}</span>`;
             } else if (data === 'N/A') {
                 badgeClass = 'bg-secondary';
             }
