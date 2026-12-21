@@ -143,6 +143,22 @@
                     <input type="number" id="repeatCountValue" class="form-control form-control-sm repeat-count-input" value="1" min="1">
                     
                 </div>
+
+                    <div class="filter-item">
+                    <div class="filter-label">
+                        Potentially Removable Repeat Types
+                        <i class="fas fa-info-circle ms-1 text-muted" 
+                           data-bs-toggle="tooltip" 
+                           data-bs-placement="top" 
+                           title="Show only proteins with at least one repeat type that we assessed as potentially removable. This is a first-pass assessment per repeat type; other repeat types of the same protein can have a different assessment, which is shown in the table."></i>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="potentiallyRemovableCheck">
+                        <label class="form-check-label" for="potentiallyRemovableCheck">
+                            Show potentially removable repeat types
+                        </label>
+                    </div>
+                </div>
                 </div>
                 
             <div class="filter-row filter-row-filters mt-3">
@@ -210,21 +226,7 @@
                     </div>
                 </div>
             
-                <div class="filter-item">
-                    <div class="filter-label">
-                        Potentially Removable Repeat Types
-                        <i class="fas fa-info-circle ms-1 text-muted" 
-                           data-bs-toggle="tooltip" 
-                           data-bs-placement="top" 
-                           title="Show only proteins with at least one repeat type that we assessed as potentially removable. This is a first-pass assessment per repeat type; other repeat types of the same protein can have a different assessment, which is shown in the table."></i>
-                    </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="potentiallyRemovableCheck">
-                        <label class="form-check-label" for="potentiallyRemovableCheck">
-                            Show potentially removable repeat types
-                        </label>
-                    </div>
-                </div>
+                
             
             </div>
             <!-- Loading Indicator -->
