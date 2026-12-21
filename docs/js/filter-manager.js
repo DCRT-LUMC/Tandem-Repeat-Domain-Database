@@ -17,6 +17,7 @@ class FilterManager {
         this.setupExonSpanningFilter();
         this.setupFullyCodingFilter();
         this.setupSingleRepeatFilter();
+        this.setupPotentiallyRemovableFilter();
         this.setupResetButton();
     }
 
@@ -186,6 +187,27 @@ class FilterManager {
             });
         }
     /**
+     * Setup potentially removable repeat type filter:
+     * show proteins with at least one repeat type assessed as "Potentially removable"
+     */
+    setupPotentiallyRemovableFilter() {
+        $('#potentiallyRemovableCheck').on('change', (event) => {
+            this.removeCustomFilter('potentiallyRemovableFilter');
+
+            if ($(event.target).is(':checked')) {
+                const potentiallyRemovableFilter = (settings, searchData, index, rowData, counter) => {
+                    return Array.isArray(rowData.repeatTypeDetails) &&
+                        rowData.repeatTypeDetails.some(d => d.assessment === 'Potentially removable');
+                };
+
+                this.addCustomFilter('potentiallyRemovableFilter', potentiallyRemovableFilter);
+            }
+
+            this.table.draw();
+        });
+    }
+
+    /**
      * Setup reset filters button
      */
     setupResetButton() {
@@ -230,15 +252,16 @@ class FilterManager {
         $('#exonSpanningCheck').prop('checked', false);
         $('#fullyCodingCheck').prop('checked', false);
         $('#singleRepeatCheck').prop('checked', false);
+        $('#potentiallyRemovableCheck').prop('checked', false);
         
-        // Clear DataTable search and remove custom search functions
-        this.table.search('').columns().search('').draw();
-        
-        // Clear all custom filters
+        // Clear all custom filters first, so the redraw below shows the unfiltered table
         this.customFilters.clear();
         $.fn.dataTable.ext.search = $.fn.dataTable.ext.search.filter(
             func => !func.filterName
         );
+
+        // Clear DataTable search and redraw
+        this.table.search('').columns().search('').draw();
     }
 
     /**
