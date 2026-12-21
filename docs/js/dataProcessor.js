@@ -117,6 +117,25 @@ export class DataProcessor {
         }
     }
 
+    /**
+     * in_frame / out_of_frame only apply to exons with coding sequence on both sides. Exons that
+     * contain the start or the end of the coding sequence get their own label, because skipping
+     * them would remove the start or stop codon.
+     */
+    resolveFrameStatus(exon) {
+        if (exon.coding_status === 'non_coding') return 'non_coding';
+        const utr = exon.utr_status || '';
+        const has5 = utr.includes("5'");
+        const has3 = utr.includes("3'");
+        if (has5 && has3) return 'start_and_stop_codon';
+        if (has5) return 'start_codon';
+        if (has3) return 'stop_codon';
+        const ps = exon.protein_start;
+        const startsProtein = ps === 1 || (Array.isArray(ps) && ps.includes(1));
+        if (exon.coding_status === 'fully_coding' && startsProtein) return 'start_codon';
+        return exon.frame_status;
+    }
+
     extractRepeatRegions(repeats) {
     const repeatRegions = [];
     const colorOptions = ["#ff5f5f", "#5fba7d", "#5f87ff", "#ffaf5f", "#bf5fff", "#dc3545", "#fd7e14", "#ffc107", "#20c997", "#0dcaf0"];
@@ -255,7 +274,7 @@ export class DataProcessor {
                         exon_id: exon.exon_id,
                         position: exon.position,
                         coding_status: exon.coding_status || 'Unknown',
-                        frame_status: exon.frame_status || 'Unknown',
+                        frame_status: this.resolveFrameStatus(exon) || 'Unknown',
                         start_phase: exon.phase !== undefined ? exon.phase : 'Unknown',
                         end_phase: exon.end_phase !== undefined ? exon.end_phase : 'Unknown',
                         repeat_regions: [{
