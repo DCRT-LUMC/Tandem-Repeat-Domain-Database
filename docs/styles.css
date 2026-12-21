@@ -712,14 +712,37 @@ footer {
 
 
 
-/* Start page filter layout: three columns, so the filters form tidy rows under each other */
-@media (min-width: 769px) {
-    .filter-row-top,
-    .filter-row-filters {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
 
-    .filter-row-filters {
-        row-gap: 18px;
-    }
+/* Start page filters: compact fields in rows instead of evenly spread columns */
+.filter-row-top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 22px;
+    align-items: flex-start;
+    margin-bottom: 14px;
+}
+
+.filter-row-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 34px;
+    align-items: flex-start;
+}
+
+.filter-row-top .filter-item,
+.filter-row-filters .filter-item {
+    flex: 0 0 auto;
+}
+
+.filter-row-top .filter-label {
+    white-space: nowrap;
+}
+
+.filter-w-type { width: 230px; }
+.filter-w-status { width: 170px; }
+.filter-w-elig { width: 130px; }
+.filter-w-count { width: 120px; }
+
+@media (max-width: 768px) {
+    .filter-w-type, .filter-w-status, .filter-w-elig, .filter-w-count { width: 100%; }
 }
