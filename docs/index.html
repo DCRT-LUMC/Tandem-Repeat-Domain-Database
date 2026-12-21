@@ -91,7 +91,7 @@
                     </div>
                 </div>
                 <div class="filter-row filter-row-top">
-                    <div class="filter-item">
+                    <div class="filter-item filter-w-type">
                         <label for="repeatTypeFilter" class="filter-label">
                             Repeat Type
                             <i class="fas fa-info-circle ms-1 text-muted" 
@@ -104,7 +104,7 @@
                         </select>
                     </div>
                     
-                    <div class="filter-item">
+                    <div class="filter-item filter-w-status">
                         <label for="statusFilter" class="filter-label">
                             Status
                             <i class="fas fa-info-circle ms-1 text-muted" 
@@ -119,7 +119,7 @@
                         </select>
                     </div>
                     
-                    <div class="filter-item">
+                    <div class="filter-item filter-w-elig">
                         <label for="eligibilityFilter" class="filter-label">
                             Eligibility
                             <i class="fas fa-info-circle ms-1 text-muted" 
@@ -131,10 +131,8 @@
                             <option value="">All</option>
                         </select>
                     </div>
-                </div>
-                
-            <div class="filter-row filter-row-filters mt-3">
-                <div class="filter-item">
+
+                <div class="filter-item filter-w-count">
                     <div class="filter-label">
                         Repeat Count ≥
                         <i class="fas fa-info-circle ms-1 text-muted" 
@@ -145,7 +143,9 @@
                     <input type="number" id="repeatCountValue" class="form-control form-control-sm repeat-count-input" value="1" min="1">
                     
                 </div>
-            
+                </div>
+                
+            <div class="filter-row filter-row-filters mt-3">
                 <div class="filter-item">
                     <div class="filter-label">
                         Has In-Frame Exons
