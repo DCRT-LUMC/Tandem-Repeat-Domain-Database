@@ -166,6 +166,12 @@ export class UIController {
                                 Single repeat = The exon contains exactly one
                             </label>
                         </div>
+                        <div class="form-check">
+                            <input class="form-check-input exon-filter" type="checkbox" value="potentialonly" id="potentialonly">
+                            <label class="form-check-label" for="potentialonly">
+                                Potentially removable repeat types only = The repeats in the exon belong to a repeat type assessed as "Potentially removable"
+                            </label>
+                        </div>
                     </div>
                 </div>
                 
@@ -197,7 +203,7 @@ export class UIController {
                         <strong>Overlaps Repeats:</strong>&nbsp;Repeats in the exon (for example WD4 is the fourth WD repeat of the protein)
                     </div>
                     <div class="legend-item exon-legend-item">
-                        <i class="fas fa-star text-success"></i>&nbsp;&nbsp;Exons matching selected criteria
+                        <i class="fas fa-star" style="color:#6c757d;"></i>&nbsp;&nbsp;Exons matching selected criteria (the colour of the star shows the repeat type assessment of the repeats in the exon)
                     </div>
                 </div>
                 ${this.buildAssessmentNote(exonData.exons)}
@@ -240,9 +246,13 @@ export class UIController {
         let rowsHtml = '';
         
         exons.forEach(exon => {
-            const repeatLabels = exon.repeat_regions ? 
-                exon.repeat_regions.map(r => r.label).join(", ") : 
-                "Unknown";
+            const hasFlags = Array.isArray(exon.repeat_regions) && exon.repeat_regions.some(r => this.flagInfo(r.assessment));
+            const repeatLabels = !exon.repeat_regions ? "Unknown" :
+                (hasFlags
+                    ? exon.repeat_regions.map(r => `<span class="me-2" style="white-space:nowrap;">${this.flagDot(r.assessment)}${r.label}</span>`).join(' ')
+                    : exon.repeat_regions.map(r => r.label).join(", "));
+            const allPotential = Array.isArray(exon.repeat_regions) && exon.repeat_regions.length > 0 &&
+                exon.repeat_regions.every(r => r.assessment === 'Potentially removable');
             
             const frameStatus = this.formatFrameStatus(exon.frame_status);
             const codingStatus = this.formatCodingStatus(exon.coding_status);
@@ -255,7 +265,9 @@ export class UIController {
                     data-blockcount1="${exon.has_blockcount_1 === true && !exon.has_higher_blockcount}"
                     data-inframe="${(exon.frame_status === 'in_frame' || exon.frame_status === 'in-frame')}" 
                     data-fullycoding="${exon.coding_status === 'fully_coding'}"
-                    data-singlerepeat="${Array.isArray(exon.repeat_regions) && exon.repeat_regions.length === 1}">
+                    data-singlerepeat="${Array.isArray(exon.repeat_regions) && exon.repeat_regions.length === 1}"
+                    data-flag="${this.exonFlagKey(exon)}"
+                    data-allpotential="${allPotential}">
                     <td class="exon-number">${exon.exon_number}</td>
                     <td>${exonBoundaries}</td>
                     <td>${codingStatus}</td>
@@ -271,21 +283,47 @@ export class UIController {
         return rowsHtml;
     }
 
-    buildAssessmentNote(exons) {
-        const colours = {
-            'Potentially removable': 'background-color:#017f82;color:#fff;',
-            'Unlikely removable': 'background-color:#e9e6f7;color:#382c84;',
-            'Unclear': 'background-color:#eef1f5;color:#475569;border:1px solid #cbd5e1;'
+    flagInfo(assessment) {
+        const flags = {
+            'Potentially removable': { key: 'potentially', dot: '#017f82', badge: 'background-color:#017f82;color:#fff;' },
+            'Unlikely removable': { key: 'unlikely', dot: '#4a3ca0', badge: 'background-color:#e9e6f7;color:#382c84;' },
+            'Unclear': { key: 'unclear', dot: '#8b95a5', badge: 'background-color:#eef1f5;color:#475569;border:1px solid #cbd5e1;' }
         };
+        return flags[assessment] || null;
+    }
+
+    flagDot(assessment, size = 11) {
+        const f = this.flagInfo(assessment);
+        if (!f) return '';
+        return `<span title="${assessment}" style="display:inline-block;width:${size}px;height:${size}px;border-radius:50%;background-color:${f.dot};margin-right:5px;vertical-align:middle;"></span>`;
+    }
+
+    // Most cautious flag of the repeats in an exon: unlikely > unclear > potentially
+    exonFlagKey(exon) {
+        const keys = (exon.repeat_regions || []).map(r => this.flagInfo(r.assessment)).filter(Boolean).map(f => f.key);
+        if (keys.length === 0) return 'none';
+        if (keys.includes('unlikely')) return 'unlikely';
+        if (keys.includes('unclear')) return 'unclear';
+        return 'potentially';
+    }
+
+    buildAssessmentNote(exons) {
         const byType = new Map();
         (exons || []).forEach(exon => (exon.repeat_regions || []).forEach(r => {
             if (r.assessment && !byType.has(r.repeatType)) byType.set(r.repeatType, r.assessment);
         }));
         if (byType.size === 0) return '';
-        const items = [...byType.entries()]
-            .map(([type, a]) => `${type} repeats: <span class="badge" style="${colours[a] || colours['Unclear']}">${a}</span>`)
-            .join(' &nbsp;&middot;&nbsp; ');
-        return `<div class="mb-2" style="font-size:0.9em;"><strong>Repeat type assessment</strong> (first pass, for the repeat type as a whole, not for the individual repeats or exons shown below): ${items}</div>`;
+        const items = [...byType.entries()].map(([type, a]) => {
+            const f = this.flagInfo(a) || this.flagInfo('Unclear');
+            return `<span class="me-4" style="white-space:nowrap;">${this.flagDot(a, 14)}${type} repeats: <span class="badge" style="${f.badge}font-size:0.95rem;">${a}</span></span>`;
+        }).join('');
+        return `<div class="card mb-3" style="border-left:5px solid #382c84;">
+            <div class="card-body py-2">
+                <div style="font-size:1.15rem;"><strong>Repeat type assessment</strong></div>
+                <div class="text-muted mb-2" style="font-size:0.85rem;">First pass, for the repeat type as a whole, not for the individual repeats or exons shown below. The dots next to the repeats and the colour of the stars use the same colours.</div>
+                <div style="font-size:1.1rem;">${items}</div>
+            </div>
+        </div>`;
     }
 
     updateExonTableStars(exons) {
@@ -294,6 +332,8 @@ export class UIController {
         const inframeSelected = document.getElementById('inframe').checked;
         const fullycodingSelected = document.getElementById('fullycoding').checked;
         const singleRepeatSelected = document.getElementById('singlerepeat').checked;
+        const potentialOnlySelected = document.getElementById('potentialonly').checked;
+        const starColours = { potentially: '#017f82', unlikely: '#4a3ca0', unclear: '#8b95a5' };
         
         const rows = document.querySelectorAll('#exonTableBody tr');
         rows.forEach(row => {
@@ -305,11 +345,16 @@ export class UIController {
             const meetsFullyCodingCriteria = !fullycodingSelected || row.dataset.fullycoding === "true";
             const meetsSingleRepeatCriteria = !singleRepeatSelected || row.dataset.singlerepeat === "true";
             
-            const isSpecialExon = meetsBlockCountCriteria && meetsBlockCountMixedCriteria && meetsInFrameCriteria && meetsFullyCodingCriteria && meetsSingleRepeatCriteria;
+            const meetsPotentialCriteria = !potentialOnlySelected || row.dataset.allpotential === "true";
+            
+            const isSpecialExon = meetsBlockCountCriteria && meetsBlockCountMixedCriteria && meetsInFrameCriteria && meetsFullyCodingCriteria && meetsSingleRepeatCriteria && meetsPotentialCriteria;
             
             if (isSpecialExon) {
                 const exonNumber = exonNumberCell.textContent.trim().split(' ')[0];
-                exonNumberCell.innerHTML = `${exonNumber} <i class="fas fa-star text-success" title="Matches selected criteria"></i>`;
+                const starColour = starColours[row.dataset.flag];
+                exonNumberCell.innerHTML = starColour
+                    ? `${exonNumber} <i class="fas fa-star" style="color:${starColour};" title="Matches selected criteria"></i>`
+                    : `${exonNumber} <i class="fas fa-star text-success" title="Matches selected criteria"></i>`;
             } else {
                 const exonNumber = exonNumberCell.textContent.trim().split(' ')[0];
                 exonNumberCell.textContent = exonNumber;
