@@ -143,6 +143,27 @@ def primary_transcripts():
 PRIMARY_TRANSCRIPT = primary_transcripts()
 
 
+def assign_repeat_labels():
+    """
+    Number the repeats the same way as the website: by position in the protein, counted per repeat
+    type, so the third ANK repeat of a protein is ANK3.
+    """
+    by_protein = {}
+    for item in repeats_data:
+        by_protein.setdefault(item.get("uniProtId"), []).append(item)
+    for items in by_protein.values():
+        items.sort(key=lambda r: r.get("protein_start") or 0)
+        counters = {}
+        for item in items:
+            repeat_type = item.get("repeatType") or "Unknown"
+            counters[repeat_type] = counters.get(repeat_type, 0) + 1
+            item["repeat_number"] = counters[repeat_type]
+            item["repeat_label"] = f"{repeat_type}{counters[repeat_type]}"
+
+
+assign_repeat_labels()
+
+
 def build_exon_stats():
     """
     For every (UniProt entry, transcript, exon): the repeats that overlap the exon, whether any of
@@ -198,6 +219,17 @@ def build_exon_stats():
         entry["overlap_percentage"] = overlap_percentage(covered, entry["length"])
         entry["repeat_count"] = len(entry["repeats"])
         del entry["pieces"], entry["repeats"]
+
+    # Exon length and the overlap with all repeats together, added to every nested exon record.
+    # (overlap_bp / overlap_percentage in the nested record refer to that one repeat only.)
+    for item in repeats_data:
+        uniprot_id = item.get("uniProtId")
+        for transcript in item.get("ensembl_exon_info", {}).get("transcripts", []):
+            for exon in transcript.get("containing_exons", []):
+                entry = stats[(uniprot_id, transcript.get("transcript_id"), exon.get("exon_id"))]
+                exon["exon_length"] = entry["length"]
+                exon["exon_overlap_bp"] = entry["overlap_bp"]
+                exon["exon_overlap_percentage"] = entry["overlap_percentage"]
     return stats
 
 
@@ -223,6 +255,8 @@ def flatten_repeat_exon_matches():
                     "gene": gene,
                     "uniprot_id": uniprot_id,
                     "repeat_type": item.get("repeatType"),
+                    "repeat_label": item.get("repeat_label"),
+                    "repeat_number": item.get("repeat_number"),
                     "repeat_type_assessment": assessment_for(item.get("repeatType")),
                     "status": item.get("status"),
                     "chrom": item.get("chrom"),
@@ -241,6 +275,9 @@ def flatten_repeat_exon_matches():
                     "coding_status": exon.get("coding_status"),
                     "exon_start": exon.get("exon_start"),
                     "exon_end": exon.get("exon_end"),
+                    "exon_length": stats["length"],
+                    "repeat_overlap_bp": exon.get("overlap_bp"),
+                    "repeat_overlap_percentage": exon.get("overlap_percentage"),
                     "exon_repeat_count": stats["repeat_count"],
                     "exon_has_spanning_repeat": stats["has_spanning"],
                     "exon_has_non_spanning_repeat": stats["has_non_spanning"],
