@@ -202,6 +202,25 @@ class DataManager {
         }
 
     /**
+     * in_frame / out_of_frame only apply to exons with coding sequence on both sides. Exons that
+     * contain the start or the end of the coding sequence get their own label, because skipping
+     * them would remove the start or stop codon.
+     */
+    resolveFrameStatus(exon) {
+        if (exon.coding_status === 'non_coding') return 'non_coding';
+        const utr = exon.utr_status || '';
+        const has5 = utr.includes("5'");
+        const has3 = utr.includes("3'");
+        if (has5 && has3) return 'start_and_stop_codon';
+        if (has5) return 'start_codon';
+        if (has3) return 'stop_codon';
+        const ps = exon.protein_start;
+        const startsProtein = ps === 1 || (Array.isArray(ps) && ps.includes(1));
+        if (exon.coding_status === 'fully_coding' && startsProtein) return 'start_codon';
+        return exon.frame_status;
+    }
+
+    /**
      * Check if protein has in-frame exons
      */
     checkInFrameExons(item) {
@@ -210,7 +229,7 @@ class DataManager {
                item.ensembl_exon_info.transcripts.some(t => 
                    t.containing_exons && 
                    t.containing_exons.some(e => 
-                       e.frame_status === 'in_frame'
+                       this.resolveFrameStatus(e) === 'in_frame'
                    )
                );
     }
@@ -243,7 +262,7 @@ class DataManager {
                item.ensembl_exon_info.transcripts.some(t => 
                    t.containing_exons && 
                    t.containing_exons.some(e => 
-                       e.frame_status === 'in_frame' && 
+                       this.resolveFrameStatus(e) === 'in_frame' && 
                        e.coding_status === 'fully_coding'
                    )
                );
@@ -285,7 +304,7 @@ class DataManager {
             const repeatsInExon = exonData.repeats;
             
             // Criteria 1 & 2: Must be in-frame AND fully coding
-            if (exon.frame_status !== 'in_frame' || exon.coding_status !== 'fully_coding') {
+            if (this.resolveFrameStatus(exon) !== 'in_frame' || exon.coding_status !== 'fully_coding') {
                 continue;
             }
             
