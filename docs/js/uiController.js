@@ -317,7 +317,7 @@ export class UIController {
             const f = this.flagInfo(a) || this.flagInfo('Unclear');
             return `<span class="me-4" style="white-space:nowrap;">${this.flagDot(a, 14)}${type} repeats: <span class="badge" style="${f.badge}font-size:0.95rem;">${a}</span></span>`;
         }).join('');
-        return `<div class="card mb-3" style="border-left:5px solid #382c84;">
+        return `<div class="card mb-3" style="border:2px solid #382c84;">
             <div class="card-body py-2">
                 <div style="font-size:1.15rem;"><strong>Repeat type assessment</strong></div>
                 <div class="text-muted mb-2" style="font-size:0.85rem;">First pass, for the repeat type as a whole, not for the individual repeats or exons shown below. The dots next to the repeats and the colour of the stars use the same colours.</div>
