@@ -163,18 +163,17 @@ class TableManager {
      */
     static buildAssessmentLegend() {
         const defs = [
-            ['Potentially removable', 'Skipping one repeat may leave a protein that still folds and works, because the remaining repeats can still pack together.'],
-            ['Unlikely removable', 'The repeats depend on each other to build one closed structure (for example a ring), so removing one is expected to disrupt the fold.'],
-            ['Unclear', 'Not enough structural information to judge, or the repeat type is poorly characterised.']
+            ['Potentially removable', 'Skipping one repeat may leave a protein that still folds and works.'],
+            ['Unlikely removable', 'Repeats build one closed structure (e.g. a ring); removing one is expected to disrupt it.'],
+            ['Unclear', 'Not enough structural information to judge.']
         ];
-        const items = defs.map(([a, text]) => `<div style="flex:1 1 260px;min-width:240px;">
-                <div style="font-size:1.2rem;font-weight:600;">${TableManager.flagDot(a, 17)}${a}</div>
-                <div style="font-size:1rem;margin-top:2px;">${text}</div>
+        const items = defs.map(([a, text]) => `<div style="flex:1 1 220px;min-width:200px;">
+                <div style="font-size:0.95rem;font-weight:600;">${TableManager.flagDot(a, 12)}${a}</div>
+                <div style="font-size:0.85rem;line-height:1.3;">${text}</div>
             </div>`).join('');
-        return `<div id="assessmentLegend" style="border:2px solid #382c84;border-radius:10px;padding:14px 20px;margin:20px 0 16px 0;background:#fff;">
-            <div style="font-size:1.3rem;font-weight:600;margin-bottom:8px;">Repeat type assessment</div>
-            <div style="display:flex;flex-wrap:wrap;gap:12px 28px;">${items}</div>
-            <div class="text-muted" style="font-size:0.95rem;margin-top:10px;">First pass, for the repeat type as a whole, not for individual repeats or exons.</div>
+        return `<div id="assessmentLegend" style="border:2px solid #382c84;border-radius:8px;padding:8px 14px;margin:14px 0 12px 0;background:#fff;">
+            <div style="margin-bottom:5px;"><span style="font-size:1rem;font-weight:600;">Repeat type assessment</span> <span class="text-muted" style="font-size:0.8rem;margin-left:8px;">First pass, for the repeat type as a whole, not for individual repeats or exons.</span></div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px 24px;">${items}</div>
         </div>`;
     }
 
