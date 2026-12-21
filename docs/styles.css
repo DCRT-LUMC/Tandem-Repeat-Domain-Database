@@ -709,3 +709,17 @@ footer {
 .badge.trx-teal { background-color: #017f82 !important; color: #fff !important; }
 .badge.trx-soft { background-color: #e9e6f7 !important; color: #382c84 !important; }
 .badge.trx-grey { background-color: #eef1f5 !important; color: #475569 !important; border: 1px solid #cbd5e1; }
+
+
+
+/* Start page filter layout: three columns, so the filters form tidy rows under each other */
+@media (min-width: 769px) {
+    .filter-row-top,
+    .filter-row-filters {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .filter-row-filters {
+        row-gap: 18px;
+    }
+}
