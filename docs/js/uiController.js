@@ -191,6 +191,7 @@ export class UIController {
                         <ul class="mb-0 mt-1" style="font-size: 0.9em;">
                             <li><em>In frame</em> - exon length in nucleotides divisible by 3</li>
                             <li><em>Out of frame</em> - exon length in nucleotides not divisble by 3</li>
+                            <li><em>Contains start codon / stop codon</em> - the exon contains the start or the end of the coding sequence (5' or 3' UTR, or the first coding exon). Skipping it would remove the start or stop codon, so it is not labelled in or out of frame</li>
                         </ul>
                     </div>
                     <div class="legend-item exon-legend-item">
@@ -383,6 +384,10 @@ export class UIController {
         if (!status) return 'Unknown';
         if (status === 'in-frame' || status === 'in_frame') return 'In frame';
         if (status === 'out-of-frame' || status === 'out_of_frame') return 'Out of frame';
+        if (status === 'start_codon') return 'Contains start codon';
+        if (status === 'stop_codon') return 'Contains stop codon';
+        if (status === 'start_and_stop_codon') return 'Contains start and stop codon';
+        if (status === 'non_coding') return 'Non-coding';
         if (status === 'maintained') return 'Maintained';
         if (status === 'not-maintained' || status === 'not_maintained') return 'Not maintained';
         return status;
