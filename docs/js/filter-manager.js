@@ -13,10 +13,7 @@ class FilterManager {
         this.setupStatusFilter();
         this.setupEligibilityFilter();
         this.setupRepeatCountFilter();
-        this.setupInFrameExonFilter();
-        this.setupExonSpanningFilter();
-        this.setupFullyCodingFilter();
-        this.setupSingleRepeatFilter();
+        this.setupExonCriteriaFilter();
         this.setupPotentiallyRemovableFilter();
         this.setupResetButton();
     }
@@ -96,96 +93,36 @@ class FilterManager {
             $('#repeatCountValue').trigger('change');
         }
     /**
-     * Setup in-frame exon filter
+     * Setup the exon criteria (in-frame, non-spanning, fully coding, single repeat).
+     * All ticked criteria must be met by the SAME exon of the protein (primary transcript),
+     * which is the rule used for the stars on the entry pages and for candidate=true in the API.
      */
-    setupInFrameExonFilter() {
-        $('#inFrameExonCheck').on('change', (event) => {
-            const filterActive = $(event.target).is(':checked');
-            
-            this.removeCustomFilter('inFrameExonFilter');
-            
-            if (filterActive) {
-                console.log("Filter active. Searching for proteins with in-frame exons.");
-                const proteinsWithInFrameExons = this.tableData.filter(p => p.hasInFrameExons).length;
-                console.log(`Found ${proteinsWithInFrameExons} proteins with in-frame exons out of ${this.tableData.length} total.`);
-                
-                const inFrameExonFilter = (settings, searchData, index, rowData, counter) => {
-                    return rowData.hasInFrameExons === true;
+    setupExonCriteriaFilter() {
+        const boxes = '#inFrameExonCheck, #exonSpanningCheck, #fullyCodingCheck, #singleRepeatCheck';
+        $(boxes).on('change', () => {
+            this.removeCustomFilter('exonCriteriaFilter');
+
+            const inFrame = $('#inFrameExonCheck').is(':checked');
+            const nonSpanning = $('#exonSpanningCheck').is(':checked');
+            const fullyCoding = $('#fullyCodingCheck').is(':checked');
+            const singleRepeat = $('#singleRepeatCheck').is(':checked');
+
+            if (inFrame || nonSpanning || fullyCoding || singleRepeat) {
+                const exonCriteriaFilter = (settings, searchData, index, rowData, counter) => {
+                    return (rowData.exonRecords || []).some(exon =>
+                        (!inFrame || exon.inFrame) &&
+                        (!nonSpanning || exon.nonSpanning) &&
+                        (!fullyCoding || exon.fullyCoding) &&
+                        (!singleRepeat || exon.singleRepeat)
+                    );
                 };
-                
-                this.addCustomFilter('inFrameExonFilter', inFrameExonFilter);
+                this.addCustomFilter('exonCriteriaFilter', exonCriteriaFilter);
             }
-            
+
             this.table.draw();
         });
     }
 
-    /**
-     * Setup exon spanning filter
-     */
-    setupExonSpanningFilter() {
-        $('#exonSpanningCheck').on('change', (event) => {
-            this.removeCustomFilter('exonSpanningFilter');
-            
-            if ($(event.target).is(':checked')) {
-                console.log("Non-spanning filter active. Showing proteins with non-spanning repeats (blockCount = 1).");
-                const proteinsWithNonSpanningRepeats = this.tableData.filter(p => p.hasNonSpanningRepeats).length;
-                console.log(`Found ${proteinsWithNonSpanningRepeats} proteins with non-spanning repeats out of ${this.tableData.length} total.`);
-                
-                const exonSpanningFilter = (settings, searchData, index, rowData, counter) => {
-                    return rowData.hasNonSpanningRepeats === true;
-                };
-                
-                this.addCustomFilter('exonSpanningFilter', exonSpanningFilter);
-            }
-            
-            this.table.draw();
-        });
-    }
-
-         /**
-         * Setup fully coding filter
-         */
-        setupFullyCodingFilter() {
-            $('#fullyCodingCheck').on('change', (event) => {
-                this.removeCustomFilter('fullyCodingFilter');
-                
-                if ($(event.target).is(':checked')) {
-                    console.log("Fully coding filter active. Showing proteins with fully coding exons.");
-                    const proteinsWithFullyCodingExons = this.tableData.filter(p => p.hasFullyCodingExons).length;
-                    console.log(`Found ${proteinsWithFullyCodingExons} proteins with fully coding exons out of ${this.tableData.length} total.`);
-                    
-                    const fullyCodingFilter = (settings, searchData, index, rowData, counter) => {
-                        return rowData.hasFullyCodingExons === true;
-                    };
-                    
-                    this.addCustomFilter('fullyCodingFilter', fullyCodingFilter);
-                }
-                
-                this.table.draw();
-            });
-        }
-
-            /**
-         * Setup single-repeat exon filter
-         */
-        setupSingleRepeatFilter() {
-            $('#singleRepeatCheck').on('change', (event) => {
-                this.removeCustomFilter('singleRepeatFilter');
-                
-                if ($(event.target).is(':checked')) {
-                    console.log("Single-repeat filter active. Showing proteins with at least one exon containing exactly one tandem repeat.");
-                    
-                    const singleRepeatFilter = (settings, searchData, index, rowData, counter) => {
-                        return rowData.hasSingleRepeatExon === true;
-                    };
-                    
-                    this.addCustomFilter('singleRepeatFilter', singleRepeatFilter);
-                }
-                
-                this.table.draw();
-            });
-        }
     /**
      * Setup potentially removable repeat type filter:
      * show proteins with at least one repeat type assessed as "Potentially removable"
