@@ -145,6 +145,7 @@ class DataManager {
              // Calculate exon-level properties across all repeats for each protein
         Object.values(uniqueProteins).forEach(protein => {
             protein.hasSingleRepeatExon = this.checkHasSingleRepeatExon(protein.repeats);
+            protein.exonRecords = this.buildPrimaryExonRecords(protein.repeats);
             protein.repeatTypeDetails = this.buildRepeatTypeDetails(protein.repeatTypeCounts);
         });
         
@@ -218,6 +219,56 @@ class DataManager {
         const startsProtein = ps === 1 || (Array.isArray(ps) && ps.includes(1));
         if (exon.coding_status === 'fully_coding' && startsProtein) return 'start_codon';
         return exon.frame_status;
+    }
+
+    /**
+     * For each exon of the protein's primary transcript (the one shown on the entry page and used
+     * for the stars: first canonical transcript, otherwise the first transcript), record whether the
+     * exon is in frame, fully coding, contains only non-spanning repeats, and contains exactly one
+     * repeat. The exon criteria on the start page are applied to these records, so that ticked
+     * criteria must all be met by the same exon, as for the stars on the entry pages.
+     */
+    buildPrimaryExonRecords(repeats) {
+        const sorted = [...repeats].sort((a, b) => (a.protein_start || 0) - (b.protein_start || 0));
+        const transcriptsOf = item => (item.ensembl_exon_info && item.ensembl_exon_info.transcripts) || [];
+        let chosen = null;
+        for (const item of sorted) {
+            const canonical = transcriptsOf(item).find(t => t.is_canonical);
+            if (canonical) { chosen = canonical.transcript_id; break; }
+        }
+        if (!chosen) {
+            for (const item of sorted) {
+                const transcripts = transcriptsOf(item);
+                if (transcripts.length) { chosen = transcripts[0].transcript_id; break; }
+            }
+        }
+        if (!chosen) return [];
+
+        const exons = new Map();
+        repeats.forEach(item => {
+            const transcript = transcriptsOf(item).find(t => t.transcript_id === chosen);
+            if (!transcript || !transcript.containing_exons) return;
+            transcript.containing_exons.forEach(exon => {
+                let record = exons.get(exon.exon_id);
+                if (!record) {
+                    record = {
+                        inFrame: this.resolveFrameStatus(exon) === 'in_frame',
+                        fullyCoding: exon.coding_status === 'fully_coding',
+                        hasSpanning: false,
+                        repeatKeys: new Set()
+                    };
+                    exons.set(exon.exon_id, record);
+                }
+                record.repeatKeys.add(`${item.protein_start}-${item.protein_end}`);
+                if (item.blockCount > 1) record.hasSpanning = true;
+            });
+        });
+        return Array.from(exons.values()).map(r => ({
+            inFrame: r.inFrame,
+            fullyCoding: r.fullyCoding,
+            nonSpanning: !r.hasSpanning,
+            singleRepeat: r.repeatKeys.size === 1
+        }));
     }
 
     /**
